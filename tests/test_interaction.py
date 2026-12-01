@@ -1,0 +1,109 @@
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.affect import Emotion, interpret
+from backend.gestures import validate_gesture
+from backend.main import create_app
+
+
+@pytest.fixture
+def client(tmp_path):
+    with TestClient(create_app(tmp_path / "events.sqlite3")) as test_client:
+        yield test_client
+
+
+def send(client, text, session=None):
+    data = {"text": text}
+    if session:
+        data["session_id"] = session
+    response = client.post("/api/interactions", json=data)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_positive_negative_and_repair_are_persisted(client):
+    assert client.get("/api/health").json()["status"] == "ok"
+    positive = send(client, "I passed my exam!")
+    session = positive["session_id"]
+    assert positive["provider"] == "deterministic_demo"
+    assert positive["interpretation"]["emotion"] == positive["robot_expression"] == "joy"
+    assert positive["gesture"]["id"] == "JOY_01"
+    assert positive["robot_event"] == {"backend": "mock", "gesture_id": "JOY_01", "status": "executed"}
+    assert positive["metrics"]["response_ms"] >= positive["metrics"]["dialogue_ms"] >= 0
+
+    negative = send(client, "I failed my exam.", session)
+    assert negative["interpretation"]["emotion"] == "sadness"
+    assert negative["robot_expression"] == "concern"
+    assert negative["gesture"]["id"] == "CONCERN_01"
+
+    correction = send(client, "Actually, I’m relieved!", session)
+    assert correction["metrics"]["repair"] is True
+    assert correction["previous_emotion"] == "sadness"
+    assert correction["interpretation"]["emotion"] == "joy"
+    assert "glad you feel relieved" in correction["reply"]
+    events = client.get(f"/api/sessions/{session}/events").json()
+    assert [row["interaction_id"] for row in events] == [
+        response["interaction_id"] for response in (positive, negative, correction)
+    ]
+    assert all("reply" not in row and "text" not in row for row in events)
+
+
+def test_separate_sessions_and_clarification(client):
+    first = send(client, "I failed my exam.")
+    new = send(client, "Actually, I'm relieved!", str(uuid4()))
+    assert new["previous_emotion"] is None
+    assert new["metrics"]["repair"] is False
+    uncertain = send(client, "Great, I failed my exam again.", first["session_id"])
+    assert uncertain["interpretation"]["uncertain"]
+    assert uncertain["metrics"]["clarification"]
+    assert uncertain["gesture"]["id"] == "NEUTRAL_01"
+
+
+@pytest.mark.parametrize("text,emotion,uncertain", [
+    ("Hello there", Emotion.NEUTRAL, False),
+    ("I am not happy.", Emotion.NEUTRAL, True),
+    ("I'm worried but excited.", Emotion.NEUTRAL, True),
+    ("I guess.", Emotion.NEUTRAL, True),
+    ("What an unexpected outcome.", Emotion.SURPRISE, False),
+])
+def test_interpretation(text, emotion, uncertain):
+    result = interpret(text, None)
+    assert (result.emotion, result.uncertain) == (emotion, uncertain)
+
+
+def test_invalid_input_and_gesture(client):
+    assert client.post("/api/interactions", json={"text": " "}).status_code == 422
+    assert client.post("/api/interactions", json={"text": "hello", "gesture": "arbitrary"}).status_code == 422
+    gestures = client.get("/api/gestures").json()
+    assert len(gestures) == 6 and all(not row["physical_approved"] for row in gestures)
+    with pytest.raises(ValueError):
+        validate_gesture("UNREVIEWED", "browser")
+    with pytest.raises(ValueError):
+        validate_gesture("JOY_01", "physical")
+
+
+def test_robot_failure_is_logged(tmp_path):
+    class BrokenRobot:
+        def execute(self, gesture_id):
+            raise RuntimeError("offline")
+
+    with TestClient(create_app(tmp_path / "events.sqlite3", robot=BrokenRobot())) as client:
+        turn = send(client, "I passed my exam!")
+        assert turn["robot_event"]["status"] == "failed"
+        assert client.get(f"/api/sessions/{turn['session_id']}/events").json()[0]["robot_event"]["status"] == "failed"
+
+
+@pytest.mark.parametrize("failure", ["invalid", "timeout"])
+def test_failed_dialogue_returns_502_without_event(tmp_path, failure):
+    class BrokenDialogue:
+        async def reply(self, text, interpretation):
+            if failure == "timeout":
+                raise TimeoutError
+            return {"reply": "wrong schema"}
+
+    with TestClient(create_app(tmp_path / "events.sqlite3", dialogue=BrokenDialogue())) as client:
+        session = str(uuid4())
+        assert client.post("/api/interactions", json={"session_id": session, "text": "hello"}).status_code == 502
+        assert client.get(f"/api/sessions/{session}/events").json() == []

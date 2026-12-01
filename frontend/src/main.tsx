@@ -1,0 +1,169 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Robot } from './Robot';
+import { useMicrophone } from './useMicrophone';
+import { usePlayback } from './usePlayback';
+import './style.css';
+
+type Turn = {
+  interaction_id: string;
+  session_id: string;
+  reply: string;
+  provider: string;
+  interpretation: { emotion: string; uncertain: boolean; correction: boolean; clarification: string | null };
+  previous_emotion: string | null;
+  robot_expression: string;
+  gesture: { id: string; duration_ms: number };
+  robot_event: { status: string };
+  metrics: { response_ms: number; dialogue_ms: number; clarification: boolean; repair: boolean };
+};
+type Message = { text: string; turn: Turn };
+type Health = 'checking' | 'online' | 'offline';
+const examples = ['I passed my exam!', 'I failed my exam.', "Actually, I’m relieved!"];
+
+function Studio() {
+  const [health, setHealth] = useState<Health>('checking');
+  const [provider, setProvider] = useState('deterministic_demo');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [text, setText] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const playback = usePlayback();
+  const [voiceId, setVoiceId] = useState('');
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [recognitionMs, setRecognitionMs] = useState<number | null>(null);
+  const microphone = useMicrophone(result => {
+    setText(result.text.slice(0, 2000));
+    setRecognitionMs(result.transcription_ms);
+    input.current?.focus();
+  });
+  const session = useRef<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const latest = messages.at(-1)?.turn;
+  useEffect(() => {
+    if (!playback.supported) return;
+    const synth = window.speechSynthesis;
+    const refresh = () => setVoices(synth.getVoices().filter(voice => voice.localService));
+    refresh();
+    synth.addEventListener('voiceschanged', refresh);
+    return () => synth.removeEventListener('voiceschanged', refresh);
+  }, [playback.supported]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/health', { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error('Health check failed');
+      const status = await response.json();
+      setProvider(status.provider);
+      setHealth('online');
+    }).catch(() => { if (!controller.signal.aborted) setHealth('offline'); });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages]);
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    const message = text.trim();
+    if (!message || pending || microphone.busy) return;
+    playback.cancel();
+    setError('');
+    setPending(true);
+    try {
+      const response = await fetch('/api/interactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: message, ...(session.current ? { session_id: session.current } : {}) }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error('The studio could not process this message. Try again.');
+      const turn: Turn = await response.json();
+      session.current = turn.session_id;
+      setMessages(previous => [...previous, { text: message, turn }]);
+      playback.play(turn, false);
+      setText('');
+      setHealth('online');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Interaction failed.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function playReply() {
+    if (!latest || !playback.supported) return;
+    if (playback.speaking) playback.cancel();
+    else playback.play(latest, true, voices.find(voice => voice.voiceURI === voiceId) ?? voices[0]);
+  }
+
+  const metrics = latest?.metrics;
+  return <div className="studio">
+    <header className="top"><div className="brand"><span className="logo" aria-hidden="true">◈</span> EMORA<span className="accent">·</span>NAO <span className="version">2.0</span></div>
+      <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{provider === 'openai' ? 'OPENAI ENABLED' : 'DETERMINISTIC DEMO'}</span></div>
+    </header>
+    <main>
+      <div className="intro"><div className="kicker">HUMAN–ROBOT INTERACTION</div><h1>Interaction Studio</h1><p>Explore emotional interpretation, conversational repair, and expressive robot behaviour.</p></div>
+      <div className="workspace">
+        <section className="panel robot" aria-labelledby="robot-heading">
+          <div className="panel-header"><div><h2 id="robot-heading">Robot viewport</h2><p>Generic humanoid · Browser simulation</p></div><span className="tag">MOCK ADAPTER</span></div>
+          <div className="scene"><Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span></div>
+          <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
+        </section>
+        <section className="panel conversation" aria-labelledby="conversation-heading">
+          <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>{provider === 'openai' ? 'Text interaction · OpenAI provider' : 'Text interaction · Demo provider'}</p></div>
+            <div className="audio-controls">
+              {voices.length > 1 && <select aria-label="Playback voice" value={voiceId} onChange={event => setVoiceId(event.target.value)}>
+                <option value="">Default local voice</option>
+                {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
+              </select>}
+              <button type="button" className="secondary" disabled={!latest || !playback.supported || pending || microphone.busy}
+                onClick={playReply} title={playback.supported ? 'Play the latest reply' : 'Speech synthesis unavailable'}>
+                {playback.speaking ? 'Stop audio' : 'Read reply'}
+              </button>
+            </div>
+          </div>
+          <div className="messages" ref={log} role="log" aria-label="Conversation transcript">
+            {messages.length === 0 && <div className="empty"><span aria-hidden="true">✦</span><h3>Start a conversation</h3><p>Send a message or try an example below.</p></div>}
+            {messages.map(({ text, turn }) => <div className="exchange" key={turn.interaction_id}>
+              <div className="user-message">{text}</div>
+              <div className="reply"><small>EMORA · {turn.provider === 'openai' ? 'OPENAI' : turn.provider === 'deterministic_fallback' ? 'DEMO FALLBACK' : 'DEMO'}</small><p>{turn.reply}</p></div>
+            </div>)}
+          </div>
+          <div className="compose">
+            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending || microphone.busy} onClick={() => { setText(example); input.current?.focus(); }}>{example}</button>)}</div>
+            <div className="audio-controls">
+              <button type="button" className="secondary" disabled={!microphone.supported || pending || (microphone.busy && microphone.status !== 'recording')}
+                onClick={() => { if (microphone.status === 'recording') microphone.stop(); else { playback.cancel(); setRecognitionMs(null); void microphone.start(); } }}>
+                {microphone.status === 'recording' ? 'Stop recording' : 'Record voice'}
+              </button>
+              {microphone.busy && <button type="button" className="secondary" onClick={microphone.cancel}>Cancel recording</button>}
+              <span role="status" aria-label="Microphone status">{microphone.supported ? microphone.status : 'Microphone requires a supported browser and secure connection'}</span>
+            </div>
+            {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
+            <form onSubmit={send}><input readOnly={microphone.busy} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || !text.trim()}>{pending ? 'Sending…' : 'Send ↗'}</button></form>
+            {error && <p className="error" role="alert">{error}</p>}
+          </div>
+        </section>
+      </div>
+      <section className="panel telemetry" aria-label="Latest interaction metrics">
+        <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div></div>
+        <dl>
+          <div><dt>User emotion</dt><dd>{latest?.interpretation.emotion ?? '—'}</dd></div>
+          <div><dt>Uncertainty</dt><dd>{latest ? latest.interpretation.uncertain ? 'Clarification requested' : 'No clarification' : '—'}</dd></div>
+          <div><dt>Interaction repair</dt><dd>{latest?.metrics.repair ? latest.previous_emotion + ' → ' + latest.interpretation.emotion : latest ? 'None' : '—'}</dd></div>
+          <div><dt>Mock execution</dt><dd>{latest?.robot_event.status ?? '—'}</dd></div>
+          <div><dt>Response latency</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
+        </dl>
+        <div className="media-metrics">
+          <div><h3>Voice transcription</h3><p>{recognitionMs === null ? 'No recording transcribed' : recognitionMs.toFixed(1) + ' ms · offline recognition'}</p></div>
+          <div><h3>Playback timeline</h3>
+            <p role="status" aria-label="Speech status">{playback.status}{playback.status === 'error' ? ' · reply available as text' : ''}</p>
+            <ol aria-label="Playback events">{playback.trace.map((event, index) => <li key={index}><time>{event.ms} ms</time> {event.label}</li>)}</ol>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>;
+}
+
+createRoot(document.getElementById('root')!).render(<Studio />);
