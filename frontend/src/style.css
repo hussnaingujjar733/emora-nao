@@ -77,3 +77,4 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .media-metrics p, .media-metrics ol { font-size:12px; }
 .media-metrics ol { margin:6px 0 0; padding:0; list-style:none; color:var(--muted); }
 .media-metrics time { display:inline-block; min-width:55px; font-variant-numeric:tabular-nums; color:var(--mint); }
+.audio-controls a { color:var(--mint); }

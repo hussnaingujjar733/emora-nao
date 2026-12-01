@@ -145,3 +145,23 @@ test('times out speech that never starts and keeps the text reply', async ({ pag
   await expect(events).not.toContainText('Gesture started');
   await expect(page.getByRole('log')).toContainText('wonderful news');
 });
+
+test('exports persisted playback and fixes condition for each session', async ({ page }) => {
+  await page.goto('/');
+  const condition = page.getByLabel('Condition');
+  await condition.selectOption('B');
+  await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('log')).toContainText('DEMO');
+  await expect(condition).toBeDisabled();
+  await expect(page.getByText('NEUTRAL_01', { exact: true })).toBeVisible();
+  const url = await page.getByRole('link', { name: 'JSON' }).getAttribute('href');
+  expect(url).toBeTruthy();
+  await expect.poll(async () => {
+    const data = await (await page.request.get(url!)).json();
+    expect(data.interactions[0].condition).toBe('B');
+    return data.playback[0]?.outcome;
+  }).toBe('completed');
+  await page.getByRole('button', { name: 'New session' }).click();
+  await expect(condition).toBeEnabled();
+});

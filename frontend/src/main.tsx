@@ -15,7 +15,7 @@ type Turn = {
   robot_expression: string;
   gesture: { id: string; duration_ms: number };
   robot_event: { status: string };
-  metrics: { response_ms: number; dialogue_ms: number; clarification: boolean; repair: boolean };
+  metrics: { response_ms: number; dialogue_ms: number; transcription_ms: number | null; clarification: boolean; repair: boolean };
 };
 type Message = { text: string; turn: Turn };
 type Health = 'checking' | 'online' | 'offline';
@@ -28,7 +28,16 @@ function Studio() {
   const [text, setText] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const playback = usePlayback();
+  const [condition, setCondition] = useState('C');
+  const [metricsError, setMetricsError] = useState('');
+  const playback = usePlayback((sessionId, metric) => {
+    void fetch('/api/sessions/' + sessionId + '/playback', {
+      method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(metric),
+    }).then(response => {
+      if (!response.ok) throw new Error('Rejected');
+    }).catch(() => setMetricsError('Playback timing could not be saved.'));
+  });
   const [voiceId, setVoiceId] = useState('');
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [recognitionMs, setRecognitionMs] = useState<number | null>(null);
@@ -73,7 +82,10 @@ function Studio() {
       const response = await fetch('/api/interactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: message, ...(session.current ? { session_id: session.current } : {}) }),
+        body: JSON.stringify({
+          text: message, condition, transcription_ms: recognitionMs,
+          ...(session.current ? { session_id: session.current } : {}),
+        }),
         signal: AbortSignal.timeout(12000),
       });
       if (!response.ok) throw new Error('The studio could not process this message. Try again.');
@@ -82,6 +94,7 @@ function Studio() {
       setMessages(previous => [...previous, { text: message, turn }]);
       playback.play(turn, false);
       setText('');
+      setRecognitionMs(null);
       setHealth('online');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Interaction failed.');
@@ -126,11 +139,13 @@ function Studio() {
             {messages.length === 0 && <div className="empty"><span aria-hidden="true">✦</span><h3>Start a conversation</h3><p>Send a message or try an example below.</p></div>}
             {messages.map(({ text, turn }) => <div className="exchange" key={turn.interaction_id}>
               <div className="user-message">{text}</div>
-              <div className="reply"><small>EMORA · {turn.provider === 'openai' ? 'OPENAI' : turn.provider === 'deterministic_fallback' ? 'DEMO FALLBACK' : 'DEMO'}</small><p>{turn.reply}</p></div>
+              <div className="reply"><small>EMORA · {turn.provider === 'openai' ? 'OPENAI'
+              : turn.provider === 'openai_policy_override' ? 'OPENAI · LOCAL POLICY'
+              : turn.provider === 'scripted' ? 'SCRIPTED' : turn.provider === 'deterministic_fallback' ? 'DEMO FALLBACK' : 'DEMO'}</small><p>{turn.reply}</p></div>
             </div>)}
           </div>
           <div className="compose">
-            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending || microphone.busy} onClick={() => { setText(example); input.current?.focus(); }}>{example}</button>)}</div>
+            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending || microphone.busy} onClick={() => { setRecognitionMs(null); setText(example); input.current?.focus(); }}>{example}</button>)}</div>
             <div className="audio-controls">
               <button type="button" className="secondary" disabled={!microphone.supported || pending || (microphone.busy && microphone.status !== 'recording')}
                 onClick={() => { if (microphone.status === 'recording') microphone.stop(); else { playback.cancel(); setRecognitionMs(null); void microphone.start(); } }}>
@@ -146,7 +161,27 @@ function Studio() {
         </section>
       </div>
       <section className="panel telemetry" aria-label="Latest interaction metrics">
-        <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div></div>
+        <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div>
+          <div className="audio-controls">
+            <label htmlFor="condition">Condition</label>
+            <select id="condition" value={condition} disabled={pending || microphone.busy || Boolean(latest)}
+              onChange={event => setCondition(event.target.value)}>
+              <option value="A">A · Scripted</option><option value="B">B · Neutral</option><option value="C">C · Adaptive</option>
+            </select>
+            {latest && <>
+              <a href={'/api/sessions/' + latest.session_id + '/research?format=csv'}>CSV</a>
+              <a href={'/api/sessions/' + latest.session_id + '/research'}>JSON</a>
+              <button type="button" className="secondary" disabled={pending || microphone.busy} onClick={() => {
+                playback.reset();
+                session.current = null;
+                setMessages([]);
+                setRecognitionMs(null);
+                setText('');
+                setMetricsError('');
+              }}>New session</button>
+            </>}
+          </div>
+        </div>
         <dl>
           <div><dt>User emotion</dt><dd>{latest?.interpretation.emotion ?? '—'}</dd></div>
           <div><dt>Uncertainty</dt><dd>{latest ? latest.interpretation.uncertain ? 'Clarification requested' : 'No clarification' : '—'}</dd></div>
@@ -155,10 +190,10 @@ function Studio() {
           <div><dt>Response latency</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
         </dl>
         <div className="media-metrics">
-          <div><h3>Voice transcription</h3><p>{recognitionMs === null ? 'No recording transcribed' : recognitionMs.toFixed(1) + ' ms · offline recognition'}</p></div>
+          <div><h3>Voice transcription</h3><p>{(recognitionMs ?? metrics?.transcription_ms) == null ? 'No recording transcribed' : (recognitionMs ?? metrics?.transcription_ms)?.toFixed(1) + ' ms · offline recognition'}</p></div>
           <div><h3>Playback timeline</h3>
             <p role="status" aria-label="Speech status">{playback.status}{playback.status === 'error' ? ' · reply available as text' : ''}</p>
-            <ol aria-label="Playback events">{playback.trace.map((event, index) => <li key={index}><time>{event.ms} ms</time> {event.label}</li>)}</ol>
+            <p role="status">{metricsError}</p><ol aria-label="Playback events">{playback.trace.map((event, index) => <li key={index}><time>{event.ms} ms</time> {event.label}</li>)}</ol>
           </div>
         </div>
       </section>

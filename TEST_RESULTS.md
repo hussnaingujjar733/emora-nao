@@ -24,3 +24,13 @@ Backend tests verify SQLite persistence without transcripts, validation, session
 | `CHROMIUM_PATH=/usr/bin/chromium npx playwright test` | 8 passed with the virtualenv on PATH. |
 
 The audio API tests use real FFmpeg decoding and inspect the transcription of synthetic speech with PocketSphinx. They also cover invalid recordings, limits, silence, recognizer recovery, and text fallback when FFmpeg is unavailable. Chromium exercised MediaRecorder with a prerecorded virtual microphone, denied permission, cancellation before and after a stream becomes available, and transcription error recovery. Mocked speech callbacks verified start ordering, gesture duration, interruption, timeout and replay. Audible playback and physical microphone behavior remain unverified. These tests made zero paid requests.
+
+## Release and research milestone
+
+- PR #1 baseline `cc653f2`: both GitHub Studio checks passed.
+- `EMORA_ENABLE_PAID_API=0 python -m pytest -q`: 29 passed. The existing Starlette/AnyIO warning remains.
+- `npm --prefix frontend run build`: passed. Vite still reports the large 3D bundle.
+- `CI=true CHROMIUM_PATH=/usr/bin/chromium npx playwright test`: 9 passed with the virtualenv on PATH.
+- `python -m backend.speech_benchmark tests/fixtures/english.json`: PocketSphinx made one substitution across ten reference words (10% WER), with median processing time 360.48 ms. These are three synthetic clips. The Faster-Whisper Python package installed, but the model host returned HTTP 403, so no comparable WER or latency was measured.
+- OpenAI model identifiers were checked against OpenAI's published Python SDK model catalog. HTTPX mocks verified the Responses API payload, strict output parsing, fallback and recoverable token usage. No paid calls ran.
+- Added tests cover locked session condition, shared model for B/C, conservative ambiguity and repair policies, validated and idempotent terminal timing, restart persistence, session isolation and CSV/JSON export. Device audio and perceived synchronization require the real-browser checklist.

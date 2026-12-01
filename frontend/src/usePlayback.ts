@@ -2,13 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { approvedGesture, type Motion } from './gestureClips';
 
 type Trace = { label: string; ms: number };
-type Cue = { reply: string; gesture: { id: string; duration_ms: number }; robot_event: { status: string } };
+type Cue = { interaction_id: string; session_id: string; reply: string; gesture: { id: string; duration_ms: number }; robot_event: { status: string } };
+type Outcome = 'completed' | 'cancelled' | 'error';
+type Metric = {
+  run_id: string; interaction_id: string; mode: 'speech' | 'visual'; outcome: Outcome;
+  elapsed_ms: number; speech_start_ms?: number; gesture_start_ms?: number; gesture_end_ms?: number;
+};
+
 type Run = {
+  cue: Cue; metric: Metric;
   token: number; timestamp: number; speech: boolean; motion: boolean;
   utterance?: SpeechSynthesisUtterance; speechTimer?: number; motionTimer?: number;
 };
 
-export function usePlayback() {
+export function usePlayback(persist: (sessionId: string, metric: Metric) => void) {
   const active = useRef<Run | null>(null);
   const sequence = useRef(0);
   const [motion, setMotion] = useState<Motion | null>(null);
@@ -19,6 +26,10 @@ export function usePlayback() {
 
   function record(run: Run, label: string) {
     const ms = Math.round(performance.now() - run.timestamp);
+    if (label === 'Speech started') run.metric.speech_start_ms = ms;
+    if (label === 'Gesture started') run.metric.gesture_start_ms = ms;
+    if (label === 'Gesture completed') run.metric.gesture_end_ms = ms;
+    run.metric.elapsed_ms = ms;
     setTrace(previous => [...previous, { label, ms }]);
   }
 
@@ -35,6 +46,7 @@ export function usePlayback() {
       setMotion(null);
       setSpeaking(false);
       setStatus('cancelled');
+      if (run.metric.run_id) persist(run.cue.session_id, { ...run.metric, outcome: 'cancelled' });
     }
   }
 
@@ -43,7 +55,9 @@ export function usePlayback() {
   function complete(run: Run) {
     if (run.speech || run.motion) return;
     active.current = null;
-    record(run, 'Playback completed');
+    const label = { completed: 'Playback completed', cancelled: 'Playback interrupted', error: 'Playback failed' };
+    record(run, label[run.metric.outcome]);
+    if (run.metric.run_id) persist(run.cue.session_id, { ...run.metric });
   }
 
   function animation(token: number, event: 'started' | 'finished' | 'unavailable') {
@@ -55,6 +69,7 @@ export function usePlayback() {
     }
     window.clearTimeout(run.motionTimer);
     run.motion = false;
+    if (event === 'unavailable' && run.metric.outcome === 'completed') run.metric.outcome = 'error';
     setMotion(null);
     record(run, event === 'finished' ? 'Gesture completed' : 'Gesture unavailable');
     complete(run);
@@ -62,7 +77,11 @@ export function usePlayback() {
 
   function play(cue: Cue, speech: boolean, voice?: SpeechSynthesisVoice) {
     cancel();
-    const run: Run = { token: ++sequence.current, timestamp: performance.now(), speech, motion: false };
+    const run: Run = {
+      token: ++sequence.current, timestamp: performance.now(), speech, motion: false, cue,
+      metric: { run_id: window.crypto.randomUUID?.() ?? '', interaction_id: cue.interaction_id,
+        mode: speech ? 'speech' : 'visual', outcome: 'completed', elapsed_ms: 0 },
+    };
     active.current = run;
     setTrace([]);
 
@@ -93,6 +112,7 @@ export function usePlayback() {
       run.speech = false;
       setSpeaking(false);
       setStatus(outcome);
+      run.metric.outcome = outcome;
       record(run, message);
       if (outcome !== 'completed' && run.motion) {
         window.clearTimeout(run.motionTimer);
@@ -138,5 +158,11 @@ export function usePlayback() {
     }
   }
 
-  return { motion, animation, play, status, supported, speaking, trace, cancel };
+  function reset() {
+    cancel();
+    setTrace([]);
+    setStatus('idle');
+  }
+
+  return { motion, animation, play, status, supported, speaking, trace, cancel, reset };
 }

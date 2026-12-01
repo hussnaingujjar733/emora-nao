@@ -23,7 +23,7 @@ def test_openai_is_mocked_and_reports_usage_or_fallback(tmp_path, failure):
             "status": "completed", "usage": {"input_tokens": 200, "output_tokens": 80},
             "output": [{"type": "message", "content": [{
                 "type": "output_text",
-                "text": '{"gesture":"UNREVIEWED"}' if failure else '{"reply":"Mock OpenAI reply."}',
+                "text": '{"gesture":"UNREVIEWED"}' if failure else '{"reply":"Mock OpenAI reply.","emotion":"joy","uncertain":false,"correction":false}',
             }]}],
         })
 
@@ -38,6 +38,8 @@ def test_openai_is_mocked_and_reports_usage_or_fallback(tmp_path, failure):
             assert turn["provider"] == "deterministic_fallback"
             assert turn["metrics"]["model_failed"]
             assert "wonderful news" in turn["reply"]
+            if failure == "invalid":
+                assert turn["metrics"]["usage"]["estimated_cost_usd"] == pytest.approx(0.00104)
         else:
             assert turn["provider"] == "openai"
             assert turn["metrics"]["usage"]["estimated_cost_usd"] == pytest.approx(0.00104)
