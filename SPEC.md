@@ -10,6 +10,8 @@ EMORA-NAO studies whether uncertainty-aware adaptation and repair improve emotio
 4. The registry validates one of six approved browser visual gestures. Mock execution is recorded separately from 3D playback and physical execution.
 5. The studio shows the result and offers browser speech synthesis. The backend retains per-session structured metrics. Session log access is suitable for the trusted development instance only.
 
+POST /api/transcriptions accepts a raw WebM, Ogg, MP4 or WAV recording, returns an editable English transcript and reports audio length and server processing time. Audio is held in memory during the request. Speech and animation share a browser coordinator. It starts an approved gesture on speech start, reports frame-based animation events and stops the active gesture on cancellation. Text-only responses can play a standalone gesture.
+
 GET /api/health checks the event store. GET /api/gestures describes the registry. GET /api/sessions/{session_id}/events returns up to 100 logged interactions in chronological order.
 
 ## Research targets

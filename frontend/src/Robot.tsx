@@ -1,6 +1,7 @@
 import { Component, type ReactNode, useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Group, MathUtils } from 'three';
+import { sampleGesture, type Motion } from './gestureClips';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 function Orbit() {
@@ -26,23 +27,36 @@ function Joint({ at, size, color = '#b7ccda' }: {
   </mesh>;
 }
 
-function Humanoid({ gesture }: { gesture: string }) {
+type AnimationEvent = (token: number, event: 'started' | 'finished' | 'unavailable') => void;
+type RobotProps = { motion: Motion | null; onAnimation: AnimationEvent };
+
+function Humanoid({ motion, onAnimation }: RobotProps) {
   const head = useRef<Group>(null);
   const left = useRef<Group>(null);
   const right = useRef<Group>(null);
-  const started = useRef(0);
-  useEffect(() => { started.current = performance.now(); }, [gesture]);
+  const clip = useRef<{ token: number; started: number; finished: boolean } | null>(null);
   useFrame((_, delta) => {
     if (!head.current || !left.current || !right.current) return;
-    const elapsed = (performance.now() - started.current) / 1000;
-    const mode = gesture.split('_')[0];
-    const pulse = elapsed < 1.4 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? Math.sin(Math.PI * elapsed / 1.4) : 0;
-    const reach = ({ JOY: 0.9, EXCITEMENT: 1.2, SURPRISE: 0.7, CONCERN: 0.33, SADNESS: 0.12 })[mode] ?? 0;
-    const tilt = ({ JOY: -0.15, EXCITEMENT: -0.25, SURPRISE: -0.3, CONCERN: 0.24, SADNESS: 0.4 })[mode] ?? 0;
-    left.current.rotation.z = MathUtils.damp(left.current.rotation.z, -0.13 - pulse * reach, 12, delta);
-    right.current.rotation.z = MathUtils.damp(right.current.rotation.z, 0.13 + pulse * reach, 12, delta);
-    head.current.rotation.x = MathUtils.damp(head.current.rotation.x, pulse * tilt, 10, delta);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const now = performance.now();
+    if (!motion) {
+      clip.current = null;
+    } else if (clip.current?.token !== motion.token) {
+      clip.current = { token: motion.token, started: now, finished: reduced };
+      onAnimation(motion.token, reduced ? 'unavailable' : 'started');
+    }
+    const current = clip.current;
+    const progress = motion && current ? (now - current.started) / motion.duration : 1;
+    const pose = motion && !current?.finished ? sampleGesture(motion.id, progress)
+      : { left: 0, right: 0, pitch: 0, tilt: 0 };
+    left.current.rotation.z = MathUtils.damp(left.current.rotation.z, -0.13 - pose.left, 18, delta);
+    right.current.rotation.z = MathUtils.damp(right.current.rotation.z, 0.13 + pose.right, 18, delta);
+    head.current.rotation.x = MathUtils.damp(head.current.rotation.x, pose.pitch, 18, delta);
+    head.current.rotation.z = MathUtils.damp(head.current.rotation.z, pose.tilt, 18, delta);
+    if (current && !current.finished && (progress >= 1 || reduced)) {
+      current.finished = true;
+      onAnimation(current.token, reduced ? 'unavailable' : 'finished');
+    }
   });
   return <group>
     <group ref={head} position={[0, 2.56, 0]}>
@@ -82,13 +96,13 @@ class ViewportBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
-export function Robot({ gesture }: { gesture: string }) {
+export function Robot(props: RobotProps) {
   return <ViewportBoundary><Canvas aria-label="Interactive generic humanoid" camera={{ position: [3.2, 2.25, 6], fov: 36 }}>
     <ambientLight intensity={1.6} />
     <directionalLight position={[3, 5, 5]} intensity={3} />
     <pointLight position={[-3, 2, -3]} intensity={22} color="#48dfc0" />
     <Orbit />
-    <Humanoid gesture={gesture} />
+    <Humanoid {...props} />
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.21, 0]}>
       <ringGeometry args={[0.97, 0.99, 64]} />
       <meshBasicMaterial color="#46c8ac" />

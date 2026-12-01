@@ -5,3 +5,5 @@
 - Interpret affect with inspectable rules for the initial baseline. Treat conflicting cues and negations conservatively and keep user emotion and expressive behaviour independent.
 - Use React Three Fiber for an original generic humanoid. The six registry IDs apply to the mock and browser backends. Physical approval is false for every entry.
 - Use a same-origin Vite proxy in development. Defer public hosting and human-subject collection until approval.
+- Use MediaRecorder and a bounded FFmpeg decoder with local PocketSphinx inference behind a replaceable transcriber interface. Review the transcript before sending it into dialogue.
+- Use browser speech and render-frame events to measure playback. The client matches exact gesture IDs and runs fixed visual clips. The current trace is browser-local and independent of persisted mock execution.

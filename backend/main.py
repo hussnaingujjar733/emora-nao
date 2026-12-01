@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from .affect import Emotion, Interpretation, expression_for, interpret
+from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .openai_provider import ModelProvider, OpenAIProvider, Usage
@@ -59,6 +60,7 @@ def create_app(
     dialogue: DialogueProvider | None = None,
     robot: RobotAdapter | None = None,
     model_provider: ModelProvider | None = None,
+    transcriber: Transcriber | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -81,6 +83,7 @@ def create_app(
             yield
 
     app = FastAPI(title="EMORA-NAO Studio", version="0.1.0", lifespan=lifespan)
+    app.include_router(audio_router(transcriber))
     histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
     store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
     dialogue = dialogue or DemoProvider()

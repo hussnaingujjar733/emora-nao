@@ -14,3 +14,13 @@ Python 3.12.14, Node 24.22.3, Vite 6.4.6 and system Chromium.
 | `curl -fsS http://127.0.0.1:3000/` | The running Vite server served the EMORA-NAO Studio shell. |
 
 Backend tests verify SQLite persistence without transcripts, validation, session isolation, repair, clarification and failed mock execution. OpenAI tests use HTTPX mock transport and verify strict request structure, context, usage estimates and fallback. The workflow file defines GitHub Actions jobs. Hosted CI, live OpenAI, audible speech output, microphone capture, Webots and physical NAO remain unverified.
+
+## Voice and playback milestone
+
+| Command | Observed outcome |
+| --- | --- |
+| `EMORA_ENABLE_PAID_API=0 python -m pytest -q --tb=short` | 23 passed. The existing Starlette/AnyIO warning remains. |
+| `npm --prefix frontend run build` | TypeScript and Vite production build passed. The bundle-size warning remains. |
+| `CHROMIUM_PATH=/usr/bin/chromium npx playwright test` | 8 passed with the virtualenv on PATH. |
+
+The audio API tests use real FFmpeg decoding and inspect the transcription of synthetic speech with PocketSphinx. They also cover invalid recordings, limits, silence, recognizer recovery, and text fallback when FFmpeg is unavailable. Chromium exercised MediaRecorder with a prerecorded virtual microphone, denied permission, cancellation before and after a stream becomes available, and transcription error recovery. Mocked speech callbacks verified start ordering, gesture duration, interruption, timeout and replay. Audible playback and physical microphone behavior remain unverified. These tests made zero paid requests.

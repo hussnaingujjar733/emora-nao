@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Robot } from './Robot';
+import { useMicrophone } from './useMicrophone';
+import { usePlayback } from './usePlayback';
 import './style.css';
 
 type Turn = {
@@ -11,7 +13,7 @@ type Turn = {
   interpretation: { emotion: string; uncertain: boolean; correction: boolean; clarification: string | null };
   previous_emotion: string | null;
   robot_expression: string;
-  gesture: { id: string };
+  gesture: { id: string; duration_ms: number };
   robot_event: { status: string };
   metrics: { response_ms: number; dialogue_ms: number; clarification: boolean; repair: boolean };
 };
@@ -26,13 +28,27 @@ function Studio() {
   const [text, setText] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [speaking, setSpeaking] = useState(false);
-  const [gesture, setGesture] = useState('NEUTRAL_01');
+  const playback = usePlayback();
+  const [voiceId, setVoiceId] = useState('');
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [recognitionMs, setRecognitionMs] = useState<number | null>(null);
+  const microphone = useMicrophone(result => {
+    setText(result.text.slice(0, 2000));
+    setRecognitionMs(result.transcription_ms);
+    input.current?.focus();
+  });
   const session = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const latest = messages.at(-1)?.turn;
-  const supportsSpeech = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  useEffect(() => {
+    if (!playback.supported) return;
+    const synth = window.speechSynthesis;
+    const refresh = () => setVoices(synth.getVoices().filter(voice => voice.localService));
+    refresh();
+    synth.addEventListener('voiceschanged', refresh);
+    return () => synth.removeEventListener('voiceschanged', refresh);
+  }, [playback.supported]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,7 +65,8 @@ function Studio() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const message = text.trim();
-    if (!message || pending) return;
+    if (!message || pending || microphone.busy) return;
+    playback.cancel();
     setError('');
     setPending(true);
     try {
@@ -63,8 +80,7 @@ function Studio() {
       const turn: Turn = await response.json();
       session.current = turn.session_id;
       setMessages(previous => [...previous, { text: message, turn }]);
-      setGesture(turn.robot_event.status === 'executed'
-        ? turn.gesture.id + ':' + turn.interaction_id : 'NEUTRAL_01');
+      playback.play(turn, false);
       setText('');
       setHealth('online');
     } catch (failure) {
@@ -75,21 +91,9 @@ function Studio() {
   }
 
   function playReply() {
-    if (!latest || !supportsSpeech) return;
-    if (speaking) {
-      speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    const speech = new SpeechSynthesisUtterance(latest.reply);
-    speech.lang = 'en';
-    speech.onend = () => setSpeaking(false);
-    speech.onerror = event => {
-      setSpeaking(false);
-      if (event.error !== 'canceled' && event.error !== 'interrupted') setError('Speech playback failed. The reply is available as text.');
-    };
-    setSpeaking(true);
-    speechSynthesis.speak(speech);
+    if (!latest || !playback.supported) return;
+    if (playback.speaking) playback.cancel();
+    else playback.play(latest, true, voices.find(voice => voice.voiceURI === voiceId) ?? voices[0]);
   }
 
   const metrics = latest?.metrics;
@@ -102,12 +106,21 @@ function Studio() {
       <div className="workspace">
         <section className="panel robot" aria-labelledby="robot-heading">
           <div className="panel-header"><div><h2 id="robot-heading">Robot viewport</h2><p>Generic humanoid · Browser simulation</p></div><span className="tag">MOCK ADAPTER</span></div>
-          <div className="scene"><Robot gesture={gesture}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span></div>
+          <div className="scene"><Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span></div>
           <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
         </section>
         <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>{provider === 'openai' ? 'Text interaction · OpenAI provider' : 'Text interaction · Demo provider'}</p></div>
-            <button type="button" className="secondary" disabled={!latest || !supportsSpeech} onClick={playReply} title={supportsSpeech ? 'Play the latest reply' : 'Speech synthesis unavailable'}>{speaking ? 'Stop audio' : 'Read reply'}</button>
+            <div className="audio-controls">
+              {voices.length > 1 && <select aria-label="Playback voice" value={voiceId} onChange={event => setVoiceId(event.target.value)}>
+                <option value="">Default local voice</option>
+                {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
+              </select>}
+              <button type="button" className="secondary" disabled={!latest || !playback.supported || pending || microphone.busy}
+                onClick={playReply} title={playback.supported ? 'Play the latest reply' : 'Speech synthesis unavailable'}>
+                {playback.speaking ? 'Stop audio' : 'Read reply'}
+              </button>
+            </div>
           </div>
           <div className="messages" ref={log} role="log" aria-label="Conversation transcript">
             {messages.length === 0 && <div className="empty"><span aria-hidden="true">✦</span><h3>Start a conversation</h3><p>Send a message or try an example below.</p></div>}
@@ -117,8 +130,17 @@ function Studio() {
             </div>)}
           </div>
           <div className="compose">
-            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending} onClick={() => { setText(example); input.current?.focus(); }}>{example}</button>)}</div>
-            <form onSubmit={send}><input ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || !text.trim()}>{pending ? 'Sending…' : 'Send ↗'}</button></form>
+            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending || microphone.busy} onClick={() => { setText(example); input.current?.focus(); }}>{example}</button>)}</div>
+            <div className="audio-controls">
+              <button type="button" className="secondary" disabled={!microphone.supported || pending || (microphone.busy && microphone.status !== 'recording')}
+                onClick={() => { if (microphone.status === 'recording') microphone.stop(); else { playback.cancel(); setRecognitionMs(null); void microphone.start(); } }}>
+                {microphone.status === 'recording' ? 'Stop recording' : 'Record voice'}
+              </button>
+              {microphone.busy && <button type="button" className="secondary" onClick={microphone.cancel}>Cancel recording</button>}
+              <span role="status" aria-label="Microphone status">{microphone.supported ? microphone.status : 'Microphone requires a supported browser and secure connection'}</span>
+            </div>
+            {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
+            <form onSubmit={send}><input readOnly={microphone.busy} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || !text.trim()}>{pending ? 'Sending…' : 'Send ↗'}</button></form>
             {error && <p className="error" role="alert">{error}</p>}
           </div>
         </section>
@@ -132,6 +154,13 @@ function Studio() {
           <div><dt>Mock execution</dt><dd>{latest?.robot_event.status ?? '—'}</dd></div>
           <div><dt>Response latency</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
         </dl>
+        <div className="media-metrics">
+          <div><h3>Voice transcription</h3><p>{recognitionMs === null ? 'No recording transcribed' : recognitionMs.toFixed(1) + ' ms · offline recognition'}</p></div>
+          <div><h3>Playback timeline</h3>
+            <p role="status" aria-label="Speech status">{playback.status}{playback.status === 'error' ? ' · reply available as text' : ''}</p>
+            <ol aria-label="Playback events">{playback.trace.map((event, index) => <li key={index}><time>{event.ms} ms</time> {event.label}</li>)}</ol>
+          </div>
+        </div>
       </section>
     </main>
   </div>;

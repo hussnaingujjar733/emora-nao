@@ -1,10 +1,10 @@
 # EMORA-NAO 2.0
 
-A browser-based research platform in development for uncertainty-aware emotional adaptation and conversational repair. The current studio runs a text dialogue with an original generic 3D humanoid, a mock robot adapter, and per-session SQLite telemetry.
+A browser-based research platform in development for uncertainty-aware emotional adaptation and conversational repair. The current studio supports text and voice dialogue with an original generic 3D humanoid, a mock robot adapter, and per-session SQLite telemetry.
 
 ## Start the studio
 
-From the repository root with Python 3.12 and Node.js 22 or later:
+Use Python 3.12 and Node.js 22 or later. Install FFmpeg and put it on PATH to enable transcription. Run these commands from the repository root.
 
 ```sh
 python3 -m venv .venv
@@ -27,7 +27,13 @@ Send these three messages in the same browser session:
 2. **I failed my exam.** Expect user sadness, robot concern, and `CONCERN_01`.
 3. **Actually, I’m relieved!** Expect acknowledgement and a sadness-to-joy repair.
 
-Try “Great, I failed my exam again” to see a clarification. “Read reply” requests browser speech synthesis when supported.
+Try “Great, I failed my exam again” to see a clarification. “Read reply” plays browser speech when a voice is available and starts the approved visual gesture on the speech start event. “Stop audio” cancels both. Starting a recording or sending a new turn interrupts playback.
+
+## Voice capture
+
+Open the studio on localhost or HTTPS. Choose **Record voice**, grant permission, and choose **Stop recording**. Review or edit the English transcript before pressing **Send**. Cancelling discards the recording or pending transcript. The browser stops capture after 19 seconds. The API accepts up to 20 seconds and 2 MiB per recording.
+
+FFmpeg decodes supported recordings in memory. PocketSphinx uses the English model bundled with its Python package and needs no external API. The studio shows the latest processing latency and browser playback timeline. The browser does not persist that timeline, and the transcription service does not store raw audio.
 
 ## Model configuration
 
