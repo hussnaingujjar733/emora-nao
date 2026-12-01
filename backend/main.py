@@ -1,0 +1,162 @@
+import asyncio
+import logging
+import math
+import os
+from collections import OrderedDict
+from contextlib import asynccontextmanager, closing
+from datetime import UTC, datetime
+from pathlib import Path
+from time import perf_counter
+from uuid import UUID, uuid4
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from .affect import Emotion, Interpretation, expression_for, interpret
+from .dialogue import DemoProvider, DialogueProvider
+from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
+from .openai_provider import ModelProvider, OpenAIProvider, Usage
+from .store import EventStore
+
+logger = logging.getLogger(__name__)
+
+
+class TurnInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    text: str = Field(min_length=1, max_length=2000)
+    session_id: UUID = Field(default_factory=uuid4)
+
+
+class Metrics(BaseModel):
+    response_ms: float
+    dialogue_ms: float
+    clarification: bool
+    repair: bool
+    model_failed: bool = False
+    usage: Usage | None = None
+
+
+class TurnEvent(BaseModel):
+    interaction_id: UUID
+    session_id: UUID
+    created_at: datetime
+    provider: str
+    interpretation: Interpretation
+    previous_emotion: Emotion | None
+    robot_expression: Emotion
+    gesture: Gesture
+    robot_event: RobotEvent
+    metrics: Metrics
+
+
+class Turn(TurnEvent):
+    reply: str
+
+
+def create_app(
+    db_path: Path | None = None,
+    dialogue: DialogueProvider | None = None,
+    robot: RobotAdapter | None = None,
+    model_provider: ModelProvider | None = None,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.model = model_provider
+        if model_provider or os.getenv("EMORA_ENABLE_PAID_API") != "1":
+            yield
+            return
+        key = os.getenv("OPENAI_API_KEY")
+        model = os.getenv("EMORA_OPENAI_MODEL")
+        if not key or not model:
+            raise RuntimeError("Live model mode requires OPENAI_API_KEY and EMORA_OPENAI_MODEL")
+        rates = [os.getenv(name) for name in (
+            "EMORA_INPUT_USD_PER_MILLION", "EMORA_OUTPUT_USD_PER_MILLION"
+        )]
+        prices = [float(rate) if rate is not None else None for rate in rates]
+        if any(price is not None and (not math.isfinite(price) or price < 0) for price in prices):
+            raise RuntimeError("Model prices must be finite nonnegative numbers")
+        async with httpx.AsyncClient(headers={"Authorization": f"Bearer {key}"}) as client:
+            app.state.model = OpenAIProvider(client, model, *prices)
+            yield
+
+    app = FastAPI(title="EMORA-NAO Studio", version="0.1.0", lifespan=lifespan)
+    histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
+    store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
+    dialogue = dialogue or DemoProvider()
+    robot = robot or MockRobot()
+    locks = [asyncio.Lock() for _ in range(64)]
+
+    @app.get("/api/health")
+    def health():
+        with closing(store.connect()) as db:
+            db.execute("SELECT id FROM interactions LIMIT 1").fetchone()
+        return {"status": "ok", "provider": "openai" if app.state.model else "deterministic_demo",
+                "robot": "mock"}
+
+    @app.get("/api/gestures", response_model=list[Gesture])
+    def gestures():
+        return list(REGISTRY.values())
+
+    @app.get("/api/sessions/{session_id}/events", response_model=list[TurnEvent])
+    def events(session_id: UUID):
+        return store.recent(session_id)
+
+    @app.post("/api/interactions", response_model=Turn)
+    async def interact(payload: TurnInput):
+        started = perf_counter()
+        async with locks[payload.session_id.int % len(locks)]:
+            previous = store.previous_emotion(payload.session_id)
+            interpretation = interpret(payload.text, previous)
+            expression = expression_for(interpretation)
+            gesture = validate_gesture(f"{expression.value.upper()}_01", "mock")
+            dialogue_started = perf_counter()
+            try:
+                reply = await asyncio.wait_for(dialogue.reply(payload.text, interpretation), timeout=5)
+                if not isinstance(reply, str) or not reply.strip() or len(reply) > 2000:
+                    raise ValueError("Invalid reply")
+            except (TimeoutError, ValueError):
+                logger.warning("Dialogue provider returned an invalid or late response")
+                raise HTTPException(502, "Dialogue provider unavailable") from None
+            dialogue_ms = (perf_counter() - dialogue_started) * 1000
+            provider = "deterministic_demo"
+            usage = None
+            model_failed = False
+            if app.state.model and not interpretation.uncertain and not interpretation.correction:
+                try:
+                    reply, usage = await asyncio.wait_for(
+                        app.state.model.generate(payload.text, interpretation, histories.get(payload.session_id, [])),
+                        timeout=4,
+                    )
+                    provider = "openai"
+                except (ValueError, TimeoutError):
+                    model_failed = True
+                    provider = "deterministic_fallback"
+                dialogue_ms = (perf_counter() - dialogue_started) * 1000
+            try:
+                event = robot.execute(gesture.id)
+                if event.gesture_id != gesture.id:
+                    raise ValueError("Unexpected gesture in robot event")
+            except Exception:
+                logger.exception("Mock robot execution failed")
+                event = RobotEvent(gesture_id=gesture.id, status="failed")
+            turn = Turn(
+                interaction_id=uuid4(), session_id=payload.session_id, created_at=datetime.now(UTC),
+                provider=provider, reply=reply, interpretation=interpretation,
+                previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
+                metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
+                                dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
+                                repair=interpretation.correction, model_failed=model_failed, usage=usage),
+            )
+            logged = turn.model_dump(mode="json", exclude={"reply"})
+            store.append(payload.session_id, interpretation.emotion, logged)
+            if app.state.model:
+                histories[payload.session_id] = histories.get(payload.session_id, [])[-6:] + [
+                    {"role": "user", "content": payload.text}, {"role": "assistant", "content": reply}
+                ]
+                histories.move_to_end(payload.session_id)
+                if len(histories) > 256:
+                    histories.popitem(last=False)
+            return turn
+
+    return app
