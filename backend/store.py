@@ -20,17 +20,15 @@ class EventStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS session_turn ON interactions(session_id, id)")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS playback (
+                    session_id TEXT NOT NULL, run_id TEXT NOT NULL, result TEXT NOT NULL,
+                    PRIMARY KEY (session_id, run_id)
+                )
+            """)
 
     def connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=5)
-
-    def previous_emotion(self, session_id: UUID) -> Emotion | None:
-        with closing(self.connect()) as db:
-            row = db.execute(
-                "SELECT emotion FROM interactions WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-                (str(session_id),),
-            ).fetchone()
-        return Emotion(row[0]) if row else None
 
     def append(self, session_id: UUID, emotion: Emotion, result: dict) -> None:
         with closing(self.connect()) as db, db:
@@ -44,3 +42,39 @@ class EventStore:
                 (str(session_id),),
             ).fetchall()
         return [json.loads(row[0]) for row in rows[::-1]]
+
+    def latest(self, session_id: UUID) -> dict | None:
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT result FROM interactions WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+                (str(session_id),),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_playback(self, session_id: UUID, metric: dict) -> str:
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            found = db.execute(
+                "SELECT 1 FROM interactions WHERE session_id = ? AND json_extract(result, '$.interaction_id') = ?",
+                (str(session_id), metric["interaction_id"]),
+            ).fetchone()
+            if not found:
+                return "missing"
+            row = db.execute("SELECT result FROM playback WHERE session_id = ? AND run_id = ?",
+                             (str(session_id), metric["run_id"])).fetchone()
+            if row:
+                return "saved" if json.loads(row[0]) == metric else "conflict"
+            db.execute("INSERT INTO playback VALUES (?, ?, ?)",
+                       (str(session_id), metric["run_id"], json.dumps(metric)))
+            return "saved"
+
+    def research(self, session_id: UUID) -> dict:
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            interactions = db.execute("SELECT result FROM interactions WHERE session_id = ? ORDER BY id",
+                                      (str(session_id),)).fetchall()
+            playback = db.execute("SELECT result FROM playback WHERE session_id = ? ORDER BY rowid",
+                                  (str(session_id),)).fetchall()
+        return {"session_id": str(session_id),
+                "interactions": [{"condition": "C", **json.loads(row[0])} for row in interactions],
+                "playback": [json.loads(row[0]) for row in playback]}

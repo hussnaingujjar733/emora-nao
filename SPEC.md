@@ -12,6 +12,8 @@ EMORA-NAO studies whether uncertainty-aware adaptation and repair improve emotio
 
 POST /api/transcriptions accepts a raw WebM, Ogg, MP4 or WAV recording, returns an editable English transcript and reports audio length and server processing time. Audio is held in memory during the request. Speech and animation share a browser coordinator. It starts an approved gesture on speech start, reports frame-based animation events and stops the active gesture on cancellation. Text-only responses can play a standalone gesture.
 
+PUT /api/sessions/{session_id}/playback stores bounded, ordered terminal playback measurements. GET /api/sessions/{session_id}/research exports pseudonymous interaction and playback data. Session IDs provide lookup scope for the trusted development instance.
+
 GET /api/health checks the event store. GET /api/gestures describes the registry. GET /api/sessions/{session_id}/events returns up to 100 logged interactions in chronological order.
 
 ## Research targets

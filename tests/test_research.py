@@ -1,0 +1,90 @@
+import csv
+import io
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.affect import Emotion
+from backend.main import create_app
+from backend.openai_provider import StructuredReply, Usage
+from backend.research import Condition
+from backend.speech_benchmark import edit_distance, words
+
+
+def test_word_error_counts_insertions_deletions_and_substitutions():
+    assert edit_distance(words("One two three"), words("one four three five")) == 2
+    assert edit_distance(words("One two three"), words("one three")) == 1
+    assert words("I’m, OK.") == ["i'm", "ok"]
+
+
+def test_conditions_share_a_model_but_differ_in_policy(tmp_path):
+    class Model:
+        model = "test-snapshot"
+        calls = []
+
+        async def generate(self, text, interpretation, history, condition):
+            self.calls.append((text, history, condition))
+            return StructuredReply(reply="Model reply", emotion=Emotion.JOY,
+                                   uncertain=False, correction=False), Usage(input_tokens=2, output_tokens=1)
+
+    model = Model()
+    with TestClient(create_app(tmp_path / "study.sqlite3", model_provider=model)) as client:
+        turns = {condition: client.post("/api/interactions", json={
+            "text": "Great, I failed my exam", "condition": condition,
+        }).json() for condition in Condition}
+        assert turns["A"]["provider"] == "scripted"
+        assert turns["B"]["provider"] == "openai"
+        assert turns["B"]["model"] == turns["C"]["model"] == model.model
+        assert turns["A"]["gesture"]["id"] == turns["B"]["gesture"]["id"] == "NEUTRAL_01"
+        assert not turns["B"]["interpretation"]["uncertain"]
+        assert turns["C"]["interpretation"]["uncertain"]
+        assert turns["C"]["provider"] == "openai_policy_override"
+        assert turns["C"]["gesture"]["id"] == "NEUTRAL_01"
+        assert [call[2] for call in model.calls] == ["B", "C"]
+        assert all(not call[1] for call in model.calls)
+        session = turns["C"]["session_id"]
+        response = client.post("/api/interactions", json={"text": "Actually, I'm relieved!", "session_id": session})
+        assert response.json()["metrics"]["repair"]
+        assert response.json()["gesture"]["id"] == "JOY_01"
+        assert [row["role"] for row in model.calls[-1][1]] == ["user", "assistant"]
+        assert client.post("/api/interactions", json={
+            "text": "hello", "condition": "B", "session_id": session,
+        }).status_code == 409
+
+
+@pytest.mark.parametrize("speech_start,gesture_start,gesture_end", [(2, 1, 5), (None, 2, 3), (2, None, 4)])
+def test_bad_event_sequence_is_rejected(tmp_path, speech_start, gesture_start, gesture_end):
+    with TestClient(create_app(tmp_path / "study.sqlite3")) as client:
+        result = client.put(f"/api/sessions/{uuid4()}/playback", json={
+            "run_id": str(uuid4()), "interaction_id": str(uuid4()), "mode": "speech",
+            "outcome": "completed", "elapsed_ms": 10, "speech_start_ms": speech_start,
+            "gesture_start_ms": gesture_start, "gesture_end_ms": gesture_end,
+        })
+        assert result.status_code == 422
+
+
+def test_metrics_persist_across_restart_and_export_without_transcript(tmp_path):
+    db = tmp_path / "study.sqlite3"
+    with TestClient(create_app(db)) as client:
+        turn = client.post("/api/interactions", json={
+            "text": "I passed my exam", "transcription_ms": 42.5,
+        }).json()
+        recording = {"run_id": str(uuid4()), "interaction_id": turn["interaction_id"],
+                     "mode": "speech", "outcome": "cancelled", "elapsed_ms": 35,
+                     "speech_start_ms": 10, "gesture_start_ms": 20}
+        assert client.put(f"/api/sessions/{uuid4()}/playback", json=recording).status_code == 404
+        path = f"/api/sessions/{turn['session_id']}"
+        assert client.put(path + "/playback", json=recording).status_code == 204
+        assert client.put(path + "/playback", json=recording).status_code == 204
+        assert client.put(path + "/playback", json={**recording, "elapsed_ms": 36}).status_code == 409
+    with TestClient(create_app(db)) as client:
+        response = client.get(path + "/research")
+        data = response.json()
+        assert len(data["playback"]) == 1
+        assert data["playback"][0]["gesture_start_ms"] == 20
+        assert data["interactions"][0]["metrics"]["transcription_ms"] == 42.5
+        assert "I passed my exam" not in response.text and "reply" not in data["interactions"][0]
+        rows = list(csv.DictReader(io.StringIO(client.get(path + "/research?format=csv").text)))
+        assert [row["kind"] for row in rows] == ["interaction", "playback"]
+        assert rows[1]["outcome"] == "cancelled"

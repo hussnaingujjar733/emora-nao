@@ -33,11 +33,19 @@ Try “Great, I failed my exam again” to see a clarification. “Read reply”
 
 Open the studio on localhost or HTTPS. Choose **Record voice**, grant permission, and choose **Stop recording**. Review or edit the English transcript before pressing **Send**. Cancelling discards the recording or pending transcript. The browser stops capture after 19 seconds. The API accepts up to 20 seconds and 2 MiB per recording.
 
-FFmpeg decodes supported recordings in memory. PocketSphinx uses the English model bundled with its Python package and needs no external API. The studio shows the latest processing latency and browser playback timeline. The browser does not persist that timeline, and the transcription service does not store raw audio.
+FFmpeg decodes supported recordings in memory. PocketSphinx uses the English model bundled with its Python package and needs no external API. The studio shows the latest processing latency and browser playback timeline. Completed, interrupted and failed playback runs are sent to the session's SQLite record. Exports are available through the dashboard after the first turn. Transcription timing is client-reported when a transcript is sent with a turn. Raw audio and transcripts are excluded from research exports. Direct navigation away can lose an in-flight browser measurement.
+
+Use the [real-browser acceptance checklist](BROWSER_ACCEPTANCE.md) to verify device behavior.
+
+### Offline recognizer benchmark
+
+Run `python -m backend.speech_benchmark tests/fixtures/english.json` for the PocketSphinx baseline. For a side-by-side run, install `faster-whisper==1.1.1` and add `--whisper-model /path/to/local/faster-whisper-tiny.en` with a trusted local Systran model snapshot. The runner compares normalized word edit rates and CPU recognition times using decoded audio shared by both engines. Decoder I/O and Faster-Whisper model load are outside the timed region. The three synthetic clips are a smoke corpus and cannot estimate real-speech accuracy.
 
 ## Model configuration
 
-The default provider returns deterministic demo replies. To use live OpenAI after explicit approval, configure `EMORA_ENABLE_PAID_API=1`, `EMORA_OPENAI_MODEL` (a model supporting Responses API JSON schemas), and securely inject `OPENAI_API_KEY` into the backend process. Optional `EMORA_INPUT_USD_PER_MILLION` and `EMORA_OUTPUT_USD_PER_MILLION` supply unit prices for estimates. The adapter sends one bounded request per eligible turn, with zero automatic retries. Clarification and explicit repair use local responses. On provider failure, the UI labels the deterministic fallback. Use this mode only on a trusted instance because public abuse controls and a hard monetary quota are pending.
+The default mode makes no paid calls. Select a session condition before sending the first turn. A uses scripted neutral replies. B and C use the same OpenAI snapshot when enabled. B stays neutral; C requests provisional emotional interpretation and applies local clarification and repair rules. In demo mode B and C use deterministic responses. Start a new session to change condition.
+
+Explicitly authorize any paid requests before setting `EMORA_ENABLE_PAID_API=1`. Set `EMORA_OPENAI_MODEL` to `gpt-4.1-mini-2025-04-14` or `gpt-4o-mini-2024-07-18` and inject `OPENAI_API_KEY` securely. These identifiers appear in OpenAI's published SDK model catalog. Availability for the account and Responses API behavior still require a separately authorized live check. Optional `EMORA_INPUT_USD_PER_MILLION` and `EMORA_OUTPUT_USD_PER_MILLION` supply unit prices for estimates. Each model turn uses one bounded request, without automatic retries. Keep this mode on a trusted instance because public abuse controls and a hard monetary quota are pending.
 
 ## Tests
 

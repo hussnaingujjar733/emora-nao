@@ -17,7 +17,8 @@ from .affect import Emotion, Interpretation, expression_for, interpret
 from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
-from .openai_provider import ModelProvider, OpenAIProvider, Usage
+from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
+from .research import Condition, research_router
 from .store import EventStore
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ class TurnInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     text: str = Field(min_length=1, max_length=2000)
     session_id: UUID = Field(default_factory=uuid4)
+    condition: Condition | None = None
+    transcription_ms: float | None = Field(default=None, ge=0, le=120000)
 
 
 class Metrics(BaseModel):
@@ -36,6 +39,7 @@ class Metrics(BaseModel):
     repair: bool
     model_failed: bool = False
     usage: Usage | None = None
+    transcription_ms: float | None = None
 
 
 class TurnEvent(BaseModel):
@@ -43,6 +47,8 @@ class TurnEvent(BaseModel):
     session_id: UUID
     created_at: datetime
     provider: str
+    condition: Condition = Condition.C
+    model: str | None = None
     interpretation: Interpretation
     previous_emotion: Emotion | None
     robot_expression: Emotion
@@ -72,6 +78,8 @@ def create_app(
         model = os.getenv("EMORA_OPENAI_MODEL")
         if not key or not model:
             raise RuntimeError("Live model mode requires OPENAI_API_KEY and EMORA_OPENAI_MODEL")
+        if model not in MODEL_IDS:
+            raise RuntimeError("EMORA_OPENAI_MODEL must be a supported OpenAI model snapshot")
         rates = [os.getenv(name) for name in (
             "EMORA_INPUT_USD_PER_MILLION", "EMORA_OUTPUT_USD_PER_MILLION"
         )]
@@ -86,6 +94,7 @@ def create_app(
     app.include_router(audio_router(transcriber))
     histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
     store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
+    app.include_router(research_router(store))
     dialogue = dialogue or DemoProvider()
     robot = robot or MockRobot()
     locks = [asyncio.Lock() for _ in range(64)]
@@ -109,10 +118,15 @@ def create_app(
     async def interact(payload: TurnInput):
         started = perf_counter()
         async with locks[payload.session_id.int % len(locks)]:
-            previous = store.previous_emotion(payload.session_id)
-            interpretation = interpret(payload.text, previous)
-            expression = expression_for(interpretation)
-            gesture = validate_gesture(f"{expression.value.upper()}_01", "mock")
+            last = store.latest(payload.session_id)
+            condition = Condition(last.get("condition", "C")) if last else (payload.condition or Condition.C)
+            if payload.condition is not None and payload.condition != condition:
+                raise HTTPException(409, "Research condition is fixed for this session.")
+            previous = Emotion(last["interpretation"]["emotion"]) if last else None
+            if condition == Condition.C:
+                interpretation = interpret(payload.text, previous)
+            else:
+                interpretation = Interpretation(emotion=Emotion.NEUTRAL)
             dialogue_started = perf_counter()
             try:
                 reply = await asyncio.wait_for(dialogue.reply(payload.text, interpretation), timeout=5)
@@ -121,21 +135,42 @@ def create_app(
             except (TimeoutError, ValueError):
                 logger.warning("Dialogue provider returned an invalid or late response")
                 raise HTTPException(502, "Dialogue provider unavailable") from None
-            dialogue_ms = (perf_counter() - dialogue_started) * 1000
-            provider = "deterministic_demo"
+            provider = "scripted" if condition == Condition.A else "deterministic_demo"
             usage = None
             model_failed = False
-            if app.state.model and not interpretation.uncertain and not interpretation.correction:
+            configured_model = None
+            if app.state.model and condition != Condition.A:
+                configured_model = getattr(app.state.model, "model", None)
                 try:
-                    reply, usage = await asyncio.wait_for(
-                        app.state.model.generate(payload.text, interpretation, histories.get(payload.session_id, [])),
+                    generated, usage = await asyncio.wait_for(
+                        app.state.model.generate(payload.text, interpretation,
+                                                 histories.get(payload.session_id, []), condition),
                         timeout=4,
                     )
                     provider = "openai"
-                except (ValueError, TimeoutError):
+                    if condition == Condition.B:
+                        reply = generated.reply
+                    elif interpretation.uncertain or interpretation.correction:
+                        # Conservative local rules take precedence over a conflicting model opinion.
+                        provider = "openai_policy_override"
+                    elif generated.uncertain:
+                        question = "How are you feeling about what happened?"
+                        interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
+                                                        clarification=question)
+                        reply = question
+                        provider = "openai_policy_override"
+                    else:
+                        interpretation = Interpretation(emotion=generated.emotion,
+                                                        correction=generated.correction and previous is not None)
+                        reply = generated.reply
+                except (ValueError, TimeoutError) as failure:
+                    if isinstance(failure, ModelResponseError):
+                        usage = failure.usage
                     model_failed = True
                     provider = "deterministic_fallback"
-                dialogue_ms = (perf_counter() - dialogue_started) * 1000
+            dialogue_ms = (perf_counter() - dialogue_started) * 1000
+            expression = expression_for(interpretation)
+            gesture = validate_gesture(f"{expression.value.upper()}_01", "mock")
             try:
                 event = robot.execute(gesture.id)
                 if event.gesture_id != gesture.id:
@@ -145,15 +180,16 @@ def create_app(
                 event = RobotEvent(gesture_id=gesture.id, status="failed")
             turn = Turn(
                 interaction_id=uuid4(), session_id=payload.session_id, created_at=datetime.now(UTC),
-                provider=provider, reply=reply, interpretation=interpretation,
+                provider=provider, condition=condition, model=configured_model, reply=reply, interpretation=interpretation,
                 previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
-                                repair=interpretation.correction, model_failed=model_failed, usage=usage),
+                                repair=interpretation.correction, model_failed=model_failed, usage=usage,
+                                transcription_ms=payload.transcription_ms),
             )
             logged = turn.model_dump(mode="json", exclude={"reply"})
             store.append(payload.session_id, interpretation.emotion, logged)
-            if app.state.model:
+            if app.state.model and condition != Condition.A:
                 histories[payload.session_id] = histories.get(payload.session_id, [])[-6:] + [
                     {"role": "user", "content": payload.text}, {"role": "assistant", "content": reply}
                 ]
