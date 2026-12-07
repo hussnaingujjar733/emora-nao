@@ -7,3 +7,5 @@ PocketSphinx remains the live recognizer. The benchmark reports WER and processi
 Physical microphone permissions, audible playback, perceived synchronization, Firefox and Safari capture, recognizer performance on human speech and physical NAO remain unverified. Follow BROWSER_ACCEPTANCE.md on a user device.
 
 Next milestone: run the browser checklist and compare both recognizers on a licensed English corpus. A paid OpenAI smoke test requires explicit authorization and account access.
+
+The Experiment Studio rehearsal supports versioned prompts, completed-run history, A/B/C review and comparison exports. Scenario turns are locked to their original condition and always use local demo dialogue. Browser device and participant study validation remain separate.
