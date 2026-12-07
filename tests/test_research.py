@@ -88,3 +88,35 @@ def test_metrics_persist_across_restart_and_export_without_transcript(tmp_path):
         rows = list(csv.DictReader(io.StringIO(client.get(path + "/research?format=csv").text)))
         assert [row["kind"] for row in rows] == ["interaction", "playback"]
         assert rows[1]["outcome"] == "cancelled"
+
+
+def test_demo_comparison_requires_matching_complete_scenarios(tmp_path):
+    class NoPaidModel:
+        async def generate(self, *_):
+            pytest.fail("A rehearsal must never call the configured model")
+
+    with TestClient(create_app(tmp_path / "pilot.sqlite3", model_provider=NoPaidModel())) as client:
+        scenario = client.get("/api/research/scenarios").json()[0]
+        sessions = {}
+        for condition in "ABC":
+            for index, prompt in enumerate(scenario["turns"]):
+                payload = {"text": prompt, "condition": condition, "scenario_id": scenario["id"]}
+                if index:
+                    payload["session_id"] = sessions[condition.lower()]
+                response = client.post("/api/interactions", json=payload)
+                assert response.status_code == 200
+                turn = response.json()
+                assert turn["scenario_step"] == index
+                sessions[condition.lower()] = turn["session_id"]
+            assert client.post("/api/interactions", json=payload).status_code == 409
+        report = client.get("/api/research/comparison", params=sessions).json()
+        assert report["mode"] == "demo"
+        assert [report["runs"][key]["summary"]["repairs"] for key in "ABC"] == [0, 0, 1]
+        assert report["runs"]["A"]["interactions"][0]["gesture"]["id"] == "NEUTRAL_01"
+        assert report["runs"]["C"]["interactions"][0]["gesture"]["id"] == "JOY_01"
+        assert client.get("/api/research/comparison", params={**sessions, "c": sessions["a"]}).status_code == 422
+        rows = list(csv.DictReader(io.StringIO(client.get(
+            "/api/research/comparison", params={**sessions, "format": "csv"},
+        ).text)))
+        assert [row["condition"] for row in rows] == ["A", "B", "C"]
+        assert all(row["mode"] == "demo" for row in rows)

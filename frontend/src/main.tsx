@@ -1,3 +1,4 @@
+import { ResearchLab, loadHistory, saveHistory, type Pilot } from './ResearchLab';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Robot } from './Robot';
@@ -28,6 +29,8 @@ function Studio() {
   const [text, setText] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [pilot, setPilot] = useState<Pilot | null>(null);
+  const [history, setHistory] = useState(loadHistory);
   const [condition, setCondition] = useState('C');
   const [metricsError, setMetricsError] = useState('');
   const playback = usePlayback((sessionId, metric) => {
@@ -71,10 +74,33 @@ function Studio() {
   }, []);
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages]);
 
+  function resetSession() {
+    playback.reset();
+    session.current = null;
+    setMessages([]);
+    setText('');
+    setRecognitionMs(null);
+    setMetricsError('');
+    setError('');
+    setPilot(null);
+  }
+
+  function startPilot(next: Pilot) {
+    resetSession();
+    setPilot(next);
+    setCondition(next.condition);
+    setText(next.scenario.turns[0]);
+    input.current?.focus();
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault();
     const message = text.trim();
     if (!message || pending || microphone.busy) return;
+    if (pilot && message !== pilot.scenario.turns[messages.length]) {
+      setError('Use the next scenario prompt exactly as shown.');
+      return;
+    }
     playback.cancel();
     setError('');
     setPending(true);
@@ -84,6 +110,7 @@ function Studio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: message, condition, transcription_ms: recognitionMs,
+          ...(pilot ? { scenario_id: pilot.scenario.id } : {}),
           ...(session.current ? { session_id: session.current } : {}),
         }),
         signal: AbortSignal.timeout(12000),
@@ -91,6 +118,15 @@ function Studio() {
       if (!response.ok) throw new Error('The studio could not process this message. Try again.');
       const turn: Turn = await response.json();
       session.current = turn.session_id;
+      if (pilot && messages.length + 1 === pilot.scenario.turns.length) {
+        const scenarioId = pilot.scenario.id;
+        const prior = history[scenarioId]?.[pilot.condition] ?? [];
+        const updated = { ...history, [scenarioId]: {
+          ...history[scenarioId], [pilot.condition]: [turn.session_id, ...prior].slice(0, 25),
+        } };
+        setHistory(updated);
+        saveHistory(updated);
+      }
       setMessages(previous => [...previous, { text: message, turn }]);
       playback.play(turn, false);
       setText('');
@@ -115,7 +151,9 @@ function Studio() {
       <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{provider === 'openai' ? 'OPENAI ENABLED' : 'DETERMINISTIC DEMO'}</span></div>
     </header>
     <main>
-      <div className="intro"><div className="kicker">HUMAN–ROBOT INTERACTION</div><h1>Interaction Studio</h1><p>Explore emotional interpretation, conversational repair, and expressive robot behaviour.</p></div>
+      <div className="intro"><div className="kicker">HUMAN–ROBOT INTERACTION</div><h1>Research Studio</h1><p>Explore emotional interpretation, conversational repair, and expressive robot behaviour.</p></div>
+      <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy}
+        onStart={startPilot} onPrompt={prompt => { setText(prompt); setRecognitionMs(null); input.current?.focus(); }} />
       <div className="workspace">
         <section className="panel robot" aria-labelledby="robot-heading">
           <div className="panel-header"><div><h2 id="robot-heading">Robot viewport</h2><p>Generic humanoid · Browser simulation</p></div><span className="tag">MOCK ADAPTER</span></div>
@@ -164,21 +202,14 @@ function Studio() {
         <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div>
           <div className="audio-controls">
             <label htmlFor="condition">Condition</label>
-            <select id="condition" value={condition} disabled={pending || microphone.busy || Boolean(latest)}
+            <select id="condition" value={condition} disabled={pending || microphone.busy || Boolean(latest) || Boolean(pilot)}
               onChange={event => setCondition(event.target.value)}>
               <option value="A">A · Scripted</option><option value="B">B · Neutral</option><option value="C">C · Adaptive</option>
             </select>
             {latest && <>
               <a href={'/api/sessions/' + latest.session_id + '/research?format=csv'}>CSV</a>
               <a href={'/api/sessions/' + latest.session_id + '/research'}>JSON</a>
-              <button type="button" className="secondary" disabled={pending || microphone.busy} onClick={() => {
-                playback.reset();
-                session.current = null;
-                setMessages([]);
-                setRecognitionMs(null);
-                setText('');
-                setMetricsError('');
-              }}>New session</button>
+              <button type="button" className="secondary" disabled={pending || microphone.busy} onClick={resetSession}>New session</button>
             </>}
           </div>
         </div>

@@ -34,3 +34,10 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - `python -m backend.speech_benchmark tests/fixtures/english.json`: PocketSphinx made one substitution across ten reference words (10% WER), with median processing time 360.48 ms. These are three synthetic clips. The Faster-Whisper Python package installed, but the model host returned HTTP 403, so no comparable WER or latency was measured.
 - OpenAI model identifiers were checked against OpenAI's published Python SDK model catalog. HTTPX mocks verified the Responses API payload, strict output parsing, fallback and recoverable token usage. No paid calls ran.
 - Added tests cover locked session condition, shared model for B/C, conservative ambiguity and repair policies, validated and idempotent terminal timing, restart persistence, session isolation and CSV/JSON export. Device audio and perceived synchronization require the real-browser checklist.
+
+## Experiment Studio rehearsal
+
+- `EMORA_ENABLE_PAID_API=0 python -m pytest -q`: 30 passed.
+- `npm --prefix frontend run build`: passed. Existing 3D bundle size warning remains.
+- `CHROMIUM_PATH=/usr/bin/chromium npx playwright test`: 10 passed with the backend virtualenv on PATH.
+- The new browser test completed all A/B/C runs for one scenario, reloaded the page, opened the comparison, and verified the CSV. Backend coverage confirms the scenario bypasses a configured live provider and rejects mismatched comparisons.

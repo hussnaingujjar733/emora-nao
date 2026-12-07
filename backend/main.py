@@ -18,7 +18,7 @@ from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
-from .research import Condition, research_router
+from .research import SCENARIOS, Condition, research_router
 from .store import EventStore
 
 logger = logging.getLogger(__name__)
@@ -29,6 +29,7 @@ class TurnInput(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     session_id: UUID = Field(default_factory=uuid4)
     condition: Condition | None = None
+    scenario_id: str | None = Field(default=None, max_length=80)
     transcription_ms: float | None = Field(default=None, ge=0, le=120000)
 
 
@@ -48,6 +49,8 @@ class TurnEvent(BaseModel):
     created_at: datetime
     provider: str
     condition: Condition = Condition.C
+    scenario_id: str | None = None
+    scenario_step: int | None = None
     model: str | None = None
     interpretation: Interpretation
     previous_emotion: Emotion | None
@@ -122,6 +125,18 @@ def create_app(
             condition = Condition(last.get("condition", "C")) if last else (payload.condition or Condition.C)
             if payload.condition is not None and payload.condition != condition:
                 raise HTTPException(409, "Research condition is fixed for this session.")
+            scenario_id = last.get("scenario_id") if last else payload.scenario_id
+            if payload.scenario_id is not None and payload.scenario_id != scenario_id:
+                raise HTTPException(409, "Scenario is fixed for this session.")
+            step = None
+            if scenario_id is not None:
+                scenario = SCENARIOS.get(scenario_id)
+                if scenario is None:
+                    raise HTTPException(422, "Unknown scenario version.")
+                step = last["scenario_step"] + 1 if last else 0
+                prompts = scenario["turns"]
+                if step >= len(prompts) or payload.text != prompts[step]:
+                    raise HTTPException(409, "Send the next scenario prompt exactly as shown.")
             previous = Emotion(last["interpretation"]["emotion"]) if last else None
             if condition == Condition.C:
                 interpretation = interpret(payload.text, previous)
@@ -139,7 +154,7 @@ def create_app(
             usage = None
             model_failed = False
             configured_model = None
-            if app.state.model and condition != Condition.A:
+            if app.state.model and condition != Condition.A and scenario_id is None:
                 configured_model = getattr(app.state.model, "model", None)
                 try:
                     generated, usage = await asyncio.wait_for(
@@ -180,7 +195,8 @@ def create_app(
                 event = RobotEvent(gesture_id=gesture.id, status="failed")
             turn = Turn(
                 interaction_id=uuid4(), session_id=payload.session_id, created_at=datetime.now(UTC),
-                provider=provider, condition=condition, model=configured_model, reply=reply, interpretation=interpretation,
+                provider=provider, condition=condition, scenario_id=scenario_id, scenario_step=step,
+                model=configured_model, reply=reply, interpretation=interpretation,
                 previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
@@ -189,7 +205,7 @@ def create_app(
             )
             logged = turn.model_dump(mode="json", exclude={"reply"})
             store.append(payload.session_id, interpretation.emotion, logged)
-            if app.state.model and condition != Condition.A:
+            if app.state.model and condition != Condition.A and scenario_id is None:
                 histories[payload.session_id] = histories.get(payload.session_id, [])[-6:] + [
                     {"role": "user", "content": payload.text}, {"role": "assistant", "content": reply}
                 ]

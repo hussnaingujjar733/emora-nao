@@ -64,3 +64,9 @@ Set `CHROMIUM_PATH` to an installed Chromium executable to use it instead of dow
 `backend/` contains the API, affect policy, provider adapters, allowlisted gestures, mock robot and SQLite store. `frontend/` contains the React studio, React Three Fiber model and Playwright check. `tests/` verifies the API and policies with an isolated database and mocked OpenAI transport. See [status](STATUS.md) and [test results](TEST_RESULTS.md) for verified scope.
 
 For future deployment, serve the built frontend and reverse proxy `/api` over the same HTTPS origin. Give the API a persistent writable database volume, supply secrets through the host, and use `/api/health` for probes. Add authentication, rate limiting, data retention and separate study consent before broader access. The Vite server is for development.
+
+## Experiment Studio rehearsal
+
+Select a versioned scenario and start A, B or C. The first fixed prompt is loaded for you. Send it, then use **Load next prompt** and send each remaining prompt. Use **Read reply** after a turn if you want to measure speech alongside the visual gesture. Repeat with the same scenario in the other two conditions.
+
+Completed run IDs are kept in this browser (up to 25 per scenario and condition). The selected runs can be compared side-by-side, with a CSV summary or detailed JSON containing turn and playback timings. The server stores pseudonymous events in SQLite. Clearing browser storage removes the on-screen history index. These rehearsals always use the local demo dialogue and are intended for workflow testing.
