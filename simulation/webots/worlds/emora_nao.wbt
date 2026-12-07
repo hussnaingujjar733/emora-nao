@@ -1,0 +1,40 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "webots://projects/robots/softbank/nao/protos/Nao.proto"
+
+WorldInfo {
+  basicTimeStep 32
+}
+Viewpoint {
+  orientation 0.5773503 0.5773503 0.5773503 2.0943951
+  position 1.65 0 0.32
+}
+Background {
+  skyColor [ 0.10 0.15 0.2 ]
+}
+DirectionalLight {
+  direction -1 -0.5 -1
+  intensity 2
+}
+Solid {
+  translation 0 0 -0.025
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.16 0.25 0.30
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 4 4 0.05
+      }
+    }
+  ]
+  boundingObject Box {
+    size 4 4 0.05
+  }
+}
+Nao {
+  controller "emora_nao"
+  version "V5 (red)"
+}

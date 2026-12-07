@@ -9,3 +9,7 @@ Physical microphone permissions, audible playback, perceived synchronization, Fi
 Next milestone: run the browser checklist and compare both recognizers on a licensed English corpus. A paid OpenAI smoke test requires explicit authorization and account access.
 
 The Experiment Studio rehearsal supports versioned prompts, completed-run history, A/B/C review and comparison exports. Scenario turns are locked to their original condition and always use local demo dialogue. Browser device and participant study validation remain separate.
+
+## Simulated NAO
+
+A Webots R2025a Python controller connects the official NAO V5 world to EMORA. The Studio can play NEUTRAL_01, JOY_01 and CONCERN_01 for a recorded turn. Results use simulator time and are included in session exports. The local launcher keeps paid APIs disabled. See simulation/README.md for final device acceptance.

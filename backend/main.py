@@ -19,6 +19,7 @@ from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
 from .research import SCENARIOS, Condition, research_router
+from .simulator import simulator_router
 from .store import EventStore
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ def create_app(
     histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
     store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
     app.include_router(research_router(store))
+    app.include_router(simulator_router(store, os.getenv("EMORA_SIMULATOR_TOKEN")))
     dialogue = dialogue or DemoProvider()
     robot = robot or MockRobot()
     locks = [asyncio.Lock() for _ in range(64)]

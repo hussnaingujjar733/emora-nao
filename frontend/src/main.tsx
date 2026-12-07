@@ -1,3 +1,4 @@
+import { VirtualNao } from './VirtualNao';
 import { ResearchLab, loadHistory, saveHistory, type Pilot } from './ResearchLab';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -159,6 +160,7 @@ function Studio() {
           <div className="panel-header"><div><h2 id="robot-heading">Robot viewport</h2><p>Generic humanoid · Browser simulation</p></div><span className="tag">MOCK ADAPTER</span></div>
           <div className="scene"><Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span></div>
           <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
+          <VirtualNao turn={latest} />
         </section>
         <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>{provider === 'openai' ? 'Text interaction · OpenAI provider' : 'Text interaction · Demo provider'}</p></div>

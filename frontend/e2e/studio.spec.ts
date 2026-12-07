@@ -54,3 +54,24 @@ test('runs a versioned scenario in A/B/C and restores its comparison after reloa
   expect(response.ok()).toBeTruthy();
   expect(await response.text()).toContain('demo,exam-repair-v1,C,');
 });
+
+test('plays a recorded turn in Webots through the controller API', async ({ page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only' };
+  const poll = '/api/simulator/controller/next';
+  await page.request.post(poll, { headers });
+  await page.goto('/');
+  const simulator = page.getByRole('region', { name: 'Webots NAO' });
+  await expect(simulator.getByText('Virtual controller connected')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await simulator.getByRole('button', { name: 'Play in Webots' }).click();
+  await expect(simulator.getByRole('status')).toContainText('queued');
+  const job = await (await page.request.post(poll, { headers })).json();
+  expect(job.gesture_id).toBe('JOY_01');
+  const route = '/api/simulator/controller/jobs/' + job.id;
+  expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
+  expect((await page.request.post(route, {
+    headers, data: { state: 'completed', simulated_ms: 1440 },
+  })).status()).toBe(204);
+  await expect(simulator.getByRole('status')).toContainText('completed · 1440 ms simulated');
+});

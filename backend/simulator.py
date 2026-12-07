@@ -1,0 +1,119 @@
+import time
+from collections import OrderedDict
+from hmac import compare_digest
+from threading import Lock
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from .store import EventStore
+
+# These IDs have explicit Webots clips. Physical approval remains separate.
+WEBOTS_GESTURES = frozenset({"NEUTRAL_01", "JOY_01", "CONCERN_01"})
+
+
+class SimulatorEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: Literal["started", "completed", "error"]
+    simulated_ms: int = Field(default=0, ge=0, le=120000)
+
+
+def simulator_router(store: EventStore, token: str | None) -> APIRouter:
+    router = APIRouter(prefix="/api/simulator")
+    lock = Lock()
+    jobs: OrderedDict[UUID, dict] = OrderedDict()
+    active: UUID | None = None
+    last_poll: float | None = None
+
+    def authenticate(candidate: str | None):
+        if not token or not candidate or not compare_digest(candidate.encode(), token.encode()):
+            raise HTTPException(403, "Simulator controller authorization failed.")
+
+    def finish(job: dict, state: str, simulated_ms: int):
+        nonlocal active
+        store.save_playback(job["session_id"], {
+            "run_id": str(job["id"]), "interaction_id": str(job["interaction_id"]), "mode": "webots",
+            "outcome": state, "elapsed_ms": simulated_ms, "speech_start_ms": None,
+            "gesture_start_ms": 0 if job["state"] == "started" else None,
+            "gesture_end_ms": simulated_ms if state == "completed" else None,
+        })
+        job["state"] = state
+        job["simulated_ms"] = simulated_ms
+        active = None
+
+    def expire():
+        if active is not None and time.monotonic() - jobs[active]["changed_at"] > 15:
+            finish(jobs[active], "error", 0)
+
+    @router.get("/status")
+    def status():
+        with lock:
+            expire()
+            return {"enabled": bool(token), "connected": last_poll is not None
+                    and time.monotonic() - last_poll < 5, "gesture_ids": sorted(WEBOTS_GESTURES)}
+
+    @router.post("/sessions/{session_id}/interactions/{interaction_id}", status_code=201)
+    def queue(session_id: UUID, interaction_id: UUID):
+        nonlocal active
+        with lock:
+            expire()
+            if not token or last_poll is None or time.monotonic() - last_poll >= 5:
+                raise HTTPException(503, "Start the Webots controller first.")
+            if active is not None:
+                raise HTTPException(409, "The simulator is already running a gesture.")
+            turn = store.interaction(session_id, interaction_id)
+            if turn is None:
+                raise HTTPException(404, "Interaction is not in this session.")
+            gesture_id = turn["gesture"]["id"]
+            if gesture_id not in WEBOTS_GESTURES or turn["robot_event"]["status"] != "executed":
+                raise HTTPException(422, "This turn has no approved Webots clip.")
+            active = uuid4()
+            jobs[active] = {"id": active, "session_id": session_id, "interaction_id": interaction_id,
+                            "gesture_id": gesture_id, "state": "queued", "simulated_ms": None,
+                            "changed_at": time.monotonic()}
+            if len(jobs) > 64:
+                jobs.popitem(last=False)
+            return {"id": active, "state": "queued"}
+
+    @router.get("/sessions/{session_id}/jobs/{job_id}")
+    def progress(session_id: UUID, job_id: UUID):
+        with lock:
+            expire()
+            job = jobs.get(job_id)
+            if not job or job["session_id"] != session_id:
+                raise HTTPException(404, "Simulator job not found.")
+            return {key: job[key] for key in ("id", "state", "gesture_id", "simulated_ms")}
+
+    @router.post("/controller/next")
+    def next_job(x_emora_simulator_token: str | None = Header(default=None)):
+        nonlocal last_poll
+        authenticate(x_emora_simulator_token)
+        with lock:
+            expire()
+            last_poll = time.monotonic()
+            if active is None or jobs[active]["state"] != "queued":
+                return None
+            job = jobs[active]
+            job.update(state="claimed", changed_at=time.monotonic())
+            return {"id": active, "gesture_id": job["gesture_id"]}
+
+    @router.post("/controller/jobs/{job_id}", status_code=204)
+    def event(job_id: UUID, report: SimulatorEvent, x_emora_simulator_token: str | None = Header(default=None)):
+        authenticate(x_emora_simulator_token)
+        with lock:
+            expire()
+            if active != job_id:
+                raise HTTPException(409, "Simulator job is no longer active.")
+            job = jobs[job_id]
+            if report.state == "started" and job["state"] == "claimed":
+                job.update(state="started", changed_at=time.monotonic())
+                return
+            if (report.state == "error" and job["state"] in {"claimed", "started"}
+                    or report.state == "completed" and job["state"] == "started" and report.simulated_ms > 0):
+                finish(job, report.state, report.simulated_ms)
+                return
+            raise HTTPException(409, "Unexpected simulator event.")
+
+    return router

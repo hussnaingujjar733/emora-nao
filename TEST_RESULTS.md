@@ -41,3 +41,11 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - `npm --prefix frontend run build`: passed. Existing 3D bundle size warning remains.
 - `CHROMIUM_PATH=/usr/bin/chromium npx playwright test`: 10 passed with the backend virtualenv on PATH.
 - The new browser test completed all A/B/C runs for one scenario, reloaded the page, opened the comparison, and verified the CSV. Backend coverage confirms the scenario bypasses a configured live provider and rejects mismatched comparisons.
+
+## Webots NAO integration
+
+- Backend suite: 31 passed with paid model calls disabled.
+- Frontend TypeScript and Vite production build: passed. Vite retained the 3D bundle-size warning.
+- Headless Chromium suite: 11 passed. The simulator UI test used controller API events to verify queueing and polling.
+- Webots R2025a with the official NAO V5 model: the independent `simulation/smoke.py` test completed all six B/C jobs. A second check used Chromium to start the same six jobs from the real Studio through the running simulator. SQLite stored each controller acknowledgement. B produced three neutral clips at 640 ms each. C produced joy at 1472 ms, concern at 1280 ms, and joy after repair at 1440 ms in the browser run. Times are simulated. The controller used simulated joint feedback.
+- The one-command launcher started the frontend, backend and graphical Webots process under a virtual X display. Device speech, microphone and physical hardware were outside this check. Cloud did not have an audible OpenAL device. Live paid model requests were disabled.
