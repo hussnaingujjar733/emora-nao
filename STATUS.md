@@ -8,4 +8,10 @@ Physical microphone permissions, audible playback, perceived synchronization, Fi
 
 Next milestone: run the browser checklist and compare both recognizers on a licensed English corpus. A paid OpenAI smoke test requires explicit authorization and account access.
 
-The Experiment Studio rehearsal supports versioned prompts, completed-run history, A/B/C review and comparison exports. Scenario turns are locked to their original condition and always use local demo dialogue. Browser device and participant study validation remain separate.
+The Experiment Studio rehearsal supports versioned prompts, completed-run history, A/B/C review and comparison exports. Rehearsal turns are locked to their original condition and use local demo dialogue. A separately enabled model pilot has a per-process request ceiling and explicit session mode. Browser device and participant study validation remain separate.
+
+## Simulated NAO
+
+A Webots R2025a Python controller connects the official NAO V5 world to EMORA. The Studio can play NEUTRAL_01, JOY_01 and CONCERN_01 for a recorded turn. Results use simulator time and are included in session exports. The local launcher keeps paid APIs disabled. Combined playback queues Webots when the browser signals speech start. Browser and controller timing records are linked in the exports. See simulation/README.md for audible playback and perceived synchronization checks on the final device.
+
+The versioned B/C software pilot completed both scenario orders in Webots through Chromium and produced a [comparison report](thesis/PILOT_RESULTS.md). The corpus benchmark uses JiWER. An authorized live model trial, a Faster-Whisper model snapshot and final user-device audio checks remain outstanding.

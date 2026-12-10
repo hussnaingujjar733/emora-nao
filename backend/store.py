@@ -51,6 +51,14 @@ class EventStore:
             ).fetchone()
         return json.loads(row[0]) if row else None
 
+    def interaction(self, session_id: UUID, interaction_id: UUID) -> dict | None:
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT result FROM interactions WHERE session_id = ? AND json_extract(result, '$.interaction_id') = ?",
+                (str(session_id), str(interaction_id)),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
     def save_playback(self, session_id: UUID, metric: dict) -> str:
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")

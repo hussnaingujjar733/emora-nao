@@ -50,3 +50,64 @@ def test_openai_is_mocked_and_reports_usage_or_fallback(tmp_path, failure):
         assert [row["role"] for row in requests[-1]["input"]] == ["developer", "user", "assistant", "user"]
         assert requests[-1]["input"][1]["content"] == "I passed my exam!"
         assert len(requests) == 2
+
+
+def test_model_pilot_locks_scenario_and_caps_structured_model_calls(tmp_path, monkeypatch):
+    payloads = []
+
+    def respond(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "status": "completed", "usage": {"input_tokens": 20, "output_tokens": 10},
+            "output": [{"type": "message", "content": [{
+                "type": "output_text", "text": json.dumps({
+                    "reply": "Mock pilot response.", "emotion": "joy", "uncertain": False, "correction": False,
+                }),
+            }]}],
+        })
+
+    monkeypatch.setenv("EMORA_MODEL_PILOT_REQUEST_LIMIT", "4")
+    provider = OpenAIProvider(httpx.AsyncClient(transport=httpx.MockTransport(respond)), "mock-snapshot")
+    with TestClient(create_app(tmp_path / "model.sqlite3", model_provider=provider)) as client:
+        scenario = {"scenario_id": "mixed-news-v1", "text": "Great, I failed my exam again."}
+        demo = client.post("/api/interactions", json={**scenario, "condition": "C"}).json()
+        assert demo["provider"] == "deterministic_demo"
+        assert client.post("/api/interactions", json={"text": "Hello"}).json()["provider"] == "deterministic_demo"
+        assert client.post("/api/interactions", json={
+            **scenario, "session_id": demo["session_id"], "model_pilot": True,
+        }).status_code == 409
+        for condition in ("B", "C"):
+            first = client.post("/api/interactions", json={
+                **scenario, "condition": condition, "model_pilot": True,
+            })
+            assert first.status_code == 200
+            start = first.json()
+            assert start["model"] == "mock-snapshot"
+            assert start["model_pilot"]
+            assert start["metrics"]["clarification"] == (condition == "C")
+            assert start["gesture"]["id"] == "NEUTRAL_01"
+            first_payload = payloads[-1]
+            end = client.post("/api/interactions", json={
+                "session_id": start["session_id"], "text": "Actually, I'm happy.",
+            }).json()
+            assert end["model_pilot"]
+            assert end["metrics"]["repair"] == (condition == "C")
+            assert end["gesture"]["id"] == ("JOY_01" if condition == "C" else "NEUTRAL_01")
+            second_payload = payloads[-1]
+            assert first_payload["text"]["format"] == second_payload["text"]["format"]
+            assert first_payload["text"]["format"]["strict"]
+            assert first_payload["max_output_tokens"] == second_payload["max_output_tokens"]
+            assert [item["role"] for item in second_payload["input"]] == ["developer", "user", "assistant", "user"]
+        limited = client.post("/api/interactions", json={**scenario, "condition": "C", "model_pilot": True})
+        assert limited.status_code == 429
+        assert len(payloads) == 4
+
+
+def test_model_pilot_is_disabled_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("EMORA_MODEL_PILOT_REQUEST_LIMIT", raising=False)
+    with TestClient(create_app(tmp_path / "study.sqlite3")) as client:
+        response = client.post("/api/interactions", json={
+            "text": "Great, I failed my exam again.", "condition": "C",
+            "scenario_id": "mixed-news-v1", "model_pilot": True,
+        })
+        assert response.status_code == 503

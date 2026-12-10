@@ -95,3 +95,5 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .run-card li { margin-bottom:8px; }
 .research-lab > .error { padding:0 18px 10px; }
 @media (max-width: 700px) { .run-grid { grid-template-columns:1fr; } }
+.simulator-strip { display:flex; flex-wrap:wrap; align-items:center; gap:9px 14px; padding:10px 18px; border-top:1px solid var(--line); font-size:12px; }
+.simulator-strip p, .simulator-strip span { margin:0; color:var(--muted); font-size:12px; }

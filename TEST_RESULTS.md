@@ -41,3 +41,26 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - `npm --prefix frontend run build`: passed. Existing 3D bundle size warning remains.
 - `CHROMIUM_PATH=/usr/bin/chromium npx playwright test`: 10 passed with the backend virtualenv on PATH.
 - The new browser test completed all A/B/C runs for one scenario, reloaded the page, opened the comparison, and verified the CSV. Backend coverage confirms the scenario bypasses a configured live provider and rejects mismatched comparisons.
+
+## Webots NAO integration
+
+- Backend suite: 31 passed with paid model calls disabled.
+- Frontend TypeScript and Vite production build: passed. Vite retained the 3D bundle-size warning.
+- Headless Chromium suite: 11 passed. The simulator UI test used controller API events to verify queueing and polling.
+- Webots R2025a with the official NAO V5 model: the independent `simulation/smoke.py` test completed all six B/C jobs. A second check used Chromium to start the same six jobs from the real Studio through the running simulator. SQLite stored each controller acknowledgement. B produced three neutral clips at 640 ms each. C produced joy at 1472 ms, concern at 1280 ms, and joy after repair at 1440 ms in the browser run. Times are simulated. The controller used simulated joint feedback.
+- The one-command launcher started the frontend, backend and graphical Webots process under a virtual X display. Device speech, microphone and physical hardware were outside this check. Cloud did not have an audible OpenAL device. Live paid model requests were disabled.
+
+## Combined speech and Webots playback
+
+- With paid APIs off, 31 backend tests and 12 Chromium tests passed. The frontend production build passed with the existing bundle-size warning.
+- The combined-playback browser test verified that Webots is queued only after the browser reports speech start. JSON linked browser and controller rows, and a live session CSV contained both links and timings.
+- Chromium drove the mixed-news scenario through the actual Webots R2025a NAO controller with instrumented speech start/end callbacks. B returned two neutral clips without repair. In C, clarification produced a neutral clip and the next turn repaired the interpretation and ran JOY_01. All four Webots jobs completed. Simulated durations were 672 and 640 ms in B, and 640 and 1440 ms in C. Server queue-to-start measurements were 80–142 ms in this run.
+- Audible playback and perceived synchronization on a user device remain acceptance checks. No paid model calls or participant data collection took place.
+
+## Repeatable B/C software pilot
+
+- 33 backend tests passed with system FFmpeg and with the pinned bundled test FFmpeg. New HTTP mock tests exercised the same model schema under B and C, the local clarification and repair policy, the session lock, and the per-process model request ceiling.
+- Production frontend build and 12 Chromium tests passed against system FFmpeg.
+- The pilot runner completed 20 turns through the Studio and real Webots NAO V5 with instrumented browser speech. It ran both scenarios in both orders. B logged 0 clarifications and 0 repairs. C logged 2 clarifications and 4 repairs. All 20 turns had linked playback records. See [the pilot report](thesis/PILOT_RESULTS.md).
+- JiWER measured PocketSphinx at 10% word error rate (one error in ten reference words), with 664.5 ms median clip processing time on the three synthetic fixtures and three repetitions. Faster-Whisper imported successfully, but Cloud still returned HTTP 403 for the official model weights. A two-engine accuracy ranking remains pending.
+- No live paid calls or participant data were used.

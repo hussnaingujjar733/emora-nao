@@ -7,3 +7,5 @@ dist/
 .venv/
 playwright-report/
 test-results/
+*.wbproj
+pilot-results/

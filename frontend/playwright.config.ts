@@ -15,7 +15,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'EMORA_ENABLE_PAID_API=0 EMORA_DB=$(mktemp /tmp/emora-e2e.XXXXXX) python -m uvicorn backend.main:create_app --factory --port 8765',
+      command: 'EMORA_ENABLE_PAID_API=0 EMORA_SIMULATOR_TOKEN=playwright-only EMORA_DB=$(mktemp /tmp/emora-e2e.XXXXXX) python -m uvicorn backend.main:create_app --factory --port 8765',
       cwd: '..',
       url: 'http://127.0.0.1:8765/api/health',
     },

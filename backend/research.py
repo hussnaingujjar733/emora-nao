@@ -32,10 +32,11 @@ class PlaybackMetric(BaseModel):
     model_config = ConfigDict(extra="forbid")
     run_id: UUID
     interaction_id: UUID
-    mode: Literal["speech", "visual"]
+    mode: Literal["speech", "visual", "speech_webots"]
     outcome: Literal["completed", "cancelled", "error"]
     elapsed_ms: int = Field(ge=0, le=120000)
     speech_start_ms: int | None = Field(default=None, ge=0, le=120000)
+    speech_end_ms: int | None = Field(default=None, ge=0, le=120000)
     gesture_start_ms: int | None = Field(default=None, ge=0, le=120000)
     gesture_end_ms: int | None = Field(default=None, ge=0, le=120000)
 
@@ -44,9 +45,13 @@ class PlaybackMetric(BaseModel):
         points = [self.speech_start_ms, self.gesture_start_ms, self.gesture_end_ms, self.elapsed_ms]
         measured = [point for point in points if point is not None]
         if (measured != sorted(measured)
-                or self.gesture_end_ms is not None and self.gesture_start_ms is None
+                or self.gesture_end_ms is not None and self.gesture_start_ms is None and self.mode != "speech_webots"
                 or self.mode == "visual" and self.speech_start_ms is not None
-                or self.mode == "speech" and self.gesture_start_ms is not None and self.speech_start_ms is None):
+                or self.mode != "visual" and (self.gesture_start_ms is not None or self.gesture_end_ms is not None)
+                and self.speech_start_ms is None
+                or self.speech_end_ms is not None and (
+                    self.speech_start_ms is None or not self.speech_start_ms <= self.speech_end_ms <= self.elapsed_ms
+                )):
             raise ValueError("Invalid playback event ordering")
         return self
 
@@ -67,7 +72,7 @@ def research_router(store: EventStore) -> APIRouter:
             turns = data["interactions"]
             first = turns[0] if turns else {}
             selected = first.get("scenario_id")
-            if (selected not in SCENARIOS or first.get("condition") != condition
+            if (selected not in SCENARIOS or first.get("condition") != condition or first.get("model_pilot", False)
                     or scenario_id not in (None, selected)
                     or len(turns) != len(SCENARIOS[selected]["turns"])):
                 raise HTTPException(422, "Select a complete run of the same scenario for each condition.")
@@ -109,9 +114,10 @@ def research_router(store: EventStore) -> APIRouter:
         data = store.research(session_id)
         if format == "json":
             return data
-        columns = ["kind", "condition", "interaction_id", "run_id", "provider", "model",
+        columns = ["kind", "condition", "model_pilot", "interaction_id", "run_id", "provider", "model",
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
-                   "mode", "outcome", "elapsed_ms", "speech_start_ms", "gesture_start_ms",
+                   "mode", "outcome", "elapsed_ms", "speech_start_ms", "speech_end_ms", "speech_run_id",
+                   "queue_to_start_ms", "gesture_start_ms",
                    "gesture_end_ms"]
         output = io.StringIO()
         writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore")

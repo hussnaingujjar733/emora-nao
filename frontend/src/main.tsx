@@ -1,9 +1,10 @@
+import { VirtualNao } from './VirtualNao';
 import { ResearchLab, loadHistory, saveHistory, type Pilot } from './ResearchLab';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Robot } from './Robot';
 import { useMicrophone } from './useMicrophone';
-import { usePlayback } from './usePlayback';
+import { usePlayback, type WebotsPlayback } from './usePlayback';
 import './style.css';
 
 type Turn = {
@@ -139,10 +140,10 @@ function Studio() {
     }
   }
 
-  function playReply() {
+  function playReply(webots?: WebotsPlayback) {
     if (!latest || !playback.supported) return;
     if (playback.speaking) playback.cancel();
-    else playback.play(latest, true, voices.find(voice => voice.voiceURI === voiceId) ?? voices[0]);
+    else playback.play(latest, true, voices.find(voice => voice.voiceURI === voiceId) ?? voices[0], webots);
   }
 
   const metrics = latest?.metrics;
@@ -159,6 +160,9 @@ function Studio() {
           <div className="panel-header"><div><h2 id="robot-heading">Robot viewport</h2><p>Generic humanoid · Browser simulation</p></div><span className="tag">MOCK ADAPTER</span></div>
           <div className="scene"><Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span></div>
           <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
+          <VirtualNao turn={latest} synced={playback.webotsActive}
+            speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy}
+            onSpeak={playReply} onStop={() => playback.cancel()} />
         </section>
         <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>{provider === 'openai' ? 'Text interaction · OpenAI provider' : 'Text interaction · Demo provider'}</p></div>
@@ -168,7 +172,7 @@ function Studio() {
                 {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
               </select>}
               <button type="button" className="secondary" disabled={!latest || !playback.supported || pending || microphone.busy}
-                onClick={playReply} title={playback.supported ? 'Play the latest reply' : 'Speech synthesis unavailable'}>
+                onClick={() => playReply()} title={playback.supported ? 'Play the latest reply' : 'Speech synthesis unavailable'}>
                 {playback.speaking ? 'Stop audio' : 'Read reply'}
               </button>
             </div>

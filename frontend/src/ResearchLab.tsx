@@ -39,6 +39,7 @@ type Run = {
   playback: Array<{
     run_id: string; interaction_id: string; mode: string; outcome: string;
     elapsed_ms: number; speech_start_ms: number | null; gesture_start_ms: number | null;
+    speech_end_ms?: number | null; queue_to_start_ms?: number | null;
   }>;
 };
 
@@ -150,9 +151,11 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
               {turn.interpretation.correction && ' · correction'}
               {turn.interpretation.uncertain && ' · clarification'}</p>
             {run.playback.filter(event => event.interaction_id === turn.interaction_id).map(event =>
-              <p key={event.run_id}>{event.mode} {event.outcome} · {event.elapsed_ms} ms
+              <p key={event.run_id}>{event.mode === 'speech_webots' ? 'speech + Webots' : event.mode} {event.outcome} · {event.elapsed_ms} ms{event.mode === 'webots' && ' simulated'}
                 {event.speech_start_ms !== null && ' · speech at ' + event.speech_start_ms + ' ms'}
-                {event.gesture_start_ms !== null && ' · gesture at ' + event.gesture_start_ms + ' ms'}</p>)}
+                {event.speech_end_ms != null && ' · speech ended at ' + event.speech_end_ms + ' ms'}
+                {event.mode !== 'webots' && event.gesture_start_ms !== null && ' · gesture at ' + event.gesture_start_ms + ' ms'}
+                {event.queue_to_start_ms != null && ' · queue to controller start ' + event.queue_to_start_ms + ' ms'}</p>)}
           </li>)}</ol>
           <a href={'/api/sessions/' + run.session_id + '/research'}>Session JSON</a>
         </article>;
