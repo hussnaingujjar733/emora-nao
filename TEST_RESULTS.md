@@ -70,3 +70,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - 34 backend tests and 14 Chromium tests passed. TypeScript and the production frontend build passed.
 - Browser tests verified automatic recording and transcription, the protected diagnostic turn, controller handoff, user confirmations, report download, and the fallback when microphone permission is denied and the simulator is offline.
 - A separate end-to-end run started the check with one button on Chromium. A prerecorded virtual microphone matched the phrase, instrumented speech start/end events triggered real Webots R2025a motion, and the NAO controller reported JOY_01 complete after 1472 simulated ms. The downloaded report left both human observations unset and excluded the transcript. Browser observations included polling latency. This run did not verify audible speech, human microphone input, or perceived synchronization.
+
+## Docker hosting package
+
+- Backend suite: 35 passed, including serving the built Studio and API from one origin. TypeScript and the Vite production build passed.
+- Built the Docker image using the Cloud proxy CA as a build-only secret. Started the image on an isolated loopback port, verified demo health, submitted the WebM fixture to the bundled FFmpeg/PocketSphinx endpoint, and loaded the 3D canvas and sent a turn in headless Chromium. The turn returned JOY_01.
+- The package was tested locally. A public HTTPS deployment and on-device microphone acceptance remain unverified.

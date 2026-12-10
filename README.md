@@ -84,3 +84,7 @@ With the local Webots launcher running, execute `npm --prefix frontend run pilot
 Launch the local Studio with Webots for a complete device check. Select **Check my setup**, allow microphone access and say “I passed my exam!” when recording starts. The check stops after a short recording, compares the phrase, and starts the test reply and the Webots gesture. If the browser blocks automatic speech, select **Play test again**. If microphone access is denied, **Continue with playback** lets you test the remaining devices.
 
 The check shows browser speech events and Webots acknowledgements separately from your audible speech and motion confirmations. **Download setup report** saves the results without your audio or transcript. The fixed diagnostic turn has its own demo session and stays out of research comparisons.
+
+## Host the public demo
+
+Use the Docker image to serve the built Studio and API from one origin. The [hosting guide](HOSTING.md) covers the test container, Render settings and the separate Webots runtime.

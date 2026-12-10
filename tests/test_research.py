@@ -138,3 +138,22 @@ def test_device_setup_uses_an_isolated_unlisted_demo_scenario(tmp_path, monkeypa
         assert client.post("/api/interactions", json={**scenario, "session_id": turn["session_id"]}).status_code == 409
         sessions = {condition: turn["session_id"] for condition in ("a", "b", "c")}
         assert client.get("/api/research/comparison", params=sessions).status_code == 422
+
+
+def test_built_studio_and_api_share_one_origin(tmp_path, monkeypatch):
+    frontend = tmp_path / "dist"
+    frontend.mkdir()
+    (frontend / "index.html").write_text("<html><title>EMORA Studio</title></html>")
+    assets = frontend / "assets"
+    assets.mkdir()
+    (assets / "app.js").write_text("console.log('studio')")
+    monkeypatch.setenv("EMORA_FRONTEND_DIR", str(frontend))
+
+    with TestClient(create_app(tmp_path / "demo.sqlite3")) as client:
+        assert "EMORA Studio" in client.get("/").text
+        assert client.get("/assets/app.js").text == "console.log('studio')"
+        assert client.get("/api/health").json()["status"] == "ok"
+        assert client.get("/api/research/scenarios").json()
+        response = client.post("/api/interactions", json={"text": "I passed my exam!"})
+        assert response.json()["gesture"]["id"] == "JOY_01"
+        assert client.get("/api/missing").status_code == 404

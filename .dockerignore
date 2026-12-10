@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!requirements.txt
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+**/__pycache__/
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/pilot-results/
+**/.env*
+**/*.sqlite3*

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .affect import Emotion, Interpretation, expression_for, interpret
@@ -239,5 +240,9 @@ def create_app(
                 if len(histories) > 256:
                     histories.popitem(last=False)
             return turn
+
+    frontend_dir = os.getenv("EMORA_FRONTEND_DIR")
+    if frontend_dir:
+        app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="studio")
 
     return app

@@ -17,3 +17,5 @@ A Webots R2025a Python controller connects the official NAO V5 world to EMORA. T
 The versioned B/C software pilot completed both scenario orders in Webots through Chromium and produced a [comparison report](thesis/PILOT_RESULTS.md). The corpus benchmark uses JiWER. An authorized live model trial, a Faster-Whisper model snapshot and final user-device audio checks remain outstanding.
 
 The guided device check provides a short microphone phrase test, a browser speech check and a fixed Webots motion. It separates automatic event checks from user observations and exports a diagnostic report without audio or transcript. The diagnostic turn is excluded from experiment scenarios and comparisons.
+
+The Studio demo has a single-origin Docker deployment package and Render configuration. Public service creation requires a hosting account. The separate Webots simulator remains available through the desktop launcher.
