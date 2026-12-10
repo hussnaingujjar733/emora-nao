@@ -26,11 +26,12 @@ npm --prefix frontend ci
 
 The launcher opens Webots and the Studio at `http://localhost:3000` with paid dialogue disabled. If Webots pauses, click its real-time Run control. On first opening the world, Webots may retrieve its versioned NAO assets. The launcher expects ports 3000 and 8765 to be free and stops the processes it started when closed.
 
-1. Wait for **Virtual controller connected** beneath the browser robot. Start **C · Adaptive** with **Exam result and repair**.
-2. Send the first prompt and click **Play in Webots**. Verify that NAO lifts its arms, returns to rest and the Studio reports **completed** with simulated milliseconds.
-3. Load and send the other two prompts. Play each turn in Webots. Expect `CONCERN_01`, then `JOY_01` following the correction.
-4. Repeat the rehearsal in B. The three gestures should be `NEUTRAL_01`. Complete A as well to unlock comparison CSV and JSON. Look for `mode: webots` in detailed JSON or the session CSV.
-5. For microphone and audible playback, follow [BROWSER_ACCEPTANCE.md](../BROWSER_ACCEPTANCE.md). Browser audio and **Play in Webots** are separate controls. Simulator measurements use Webots time.
+1. Wait for **Virtual controller connected** beneath the browser robot. Start **C · Adaptive** with **Mixed news and clarification**.
+2. Send the first prompt and click **Speak and move in Webots**. Listen for the clarification. The browser requests the neutral gesture when it receives the speech-start event.
+3. Load and send the correction prompt. Use the same button. Listen for the acknowledgement and watch NAO perform `JOY_01` and return to rest.
+4. Repeat in B. Both turns should use `NEUTRAL_01` and the response should remain neutral. Complete A as well to unlock comparison CSV and JSON.
+5. Export the session. The browser's `speech_webots` row records speech and observed gesture events using the browser clock. The controller's `webots` row records the time from queuing to controller acknowledgement and the gesture duration in simulated milliseconds. Its `speech_run_id` identifies the browser row. Polling, network delays and audio device latency affect perceived timing.
+6. For microphone and audible playback, follow [BROWSER_ACCEPTANCE.md](../BROWSER_ACCEPTANCE.md). **Play in Webots** runs motion only. Stopping combined playback stops the browser audio and monitoring. A gesture already queued may complete its short return-to-rest clip.
 
 Codespaces can still run the browser-only demo. Use the local launcher for the desktop Webots window.
 

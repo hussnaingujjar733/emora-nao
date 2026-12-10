@@ -12,4 +12,4 @@ The Experiment Studio rehearsal supports versioned prompts, completed-run histor
 
 ## Simulated NAO
 
-A Webots R2025a Python controller connects the official NAO V5 world to EMORA. The Studio can play NEUTRAL_01, JOY_01 and CONCERN_01 for a recorded turn. Results use simulator time and are included in session exports. The local launcher keeps paid APIs disabled. See simulation/README.md for final device acceptance.
+A Webots R2025a Python controller connects the official NAO V5 world to EMORA. The Studio can play NEUTRAL_01, JOY_01 and CONCERN_01 for a recorded turn. Results use simulator time and are included in session exports. The local launcher keeps paid APIs disabled. Combined playback queues Webots when the browser signals speech start. Browser and controller timing records are linked in the exports. See simulation/README.md for audible playback and perceived synchronization checks on the final device.

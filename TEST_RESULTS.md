@@ -49,3 +49,10 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Headless Chromium suite: 11 passed. The simulator UI test used controller API events to verify queueing and polling.
 - Webots R2025a with the official NAO V5 model: the independent `simulation/smoke.py` test completed all six B/C jobs. A second check used Chromium to start the same six jobs from the real Studio through the running simulator. SQLite stored each controller acknowledgement. B produced three neutral clips at 640 ms each. C produced joy at 1472 ms, concern at 1280 ms, and joy after repair at 1440 ms in the browser run. Times are simulated. The controller used simulated joint feedback.
 - The one-command launcher started the frontend, backend and graphical Webots process under a virtual X display. Device speech, microphone and physical hardware were outside this check. Cloud did not have an audible OpenAL device. Live paid model requests were disabled.
+
+## Combined speech and Webots playback
+
+- With paid APIs off, 31 backend tests and 12 Chromium tests passed. The frontend production build passed with the existing bundle-size warning.
+- The combined-playback browser test verified that Webots is queued only after the browser reports speech start. JSON linked browser and controller rows, and a live session CSV contained both links and timings.
+- Chromium drove the mixed-news scenario through the actual Webots R2025a NAO controller with instrumented speech start/end callbacks. B returned two neutral clips without repair. In C, clarification produced a neutral clip and the next turn repaired the interpretation and ran JOY_01. All four Webots jobs completed. Simulated durations were 672 and 640 ms in B, and 640 and 1440 ms in C. Server queue-to-start measurements were 80–142 ms in this run.
+- Audible playback and perceived synchronization on a user device remain acceptance checks. No paid model calls or participant data collection took place.

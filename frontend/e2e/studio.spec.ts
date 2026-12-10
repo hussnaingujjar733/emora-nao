@@ -75,3 +75,53 @@ test('plays a recorded turn in Webots through the controller API', async ({ page
   })).status()).toBe(204);
   await expect(simulator.getByRole('status')).toContainText('completed · 1440 ms simulated');
 });
+
+test('queues Webots on speech start and exports correlated timing', async ({ page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only' };
+  const poll = '/api/simulator/controller/next';
+  await page.addInitScript(() => {
+    let current: SpeechSynthesisUtterance;
+    window.speechSynthesis.speak = utterance => { current = utterance; };
+    window.speechSynthesis.cancel = () => {};
+    window.addEventListener('emora-test-speech', event => {
+      current.dispatchEvent(new Event((event as CustomEvent<string>).detail));
+    });
+  });
+  const speechEvent = (detail: string) => page.evaluate(value => {
+    window.dispatchEvent(new CustomEvent('emora-test-speech', { detail: value }));
+  }, detail);
+  await page.goto('/');
+  const simulator = page.getByRole('region', { name: 'Webots NAO' });
+  await page.getByRole('textbox', { name: 'Your message' }).fill('Great, I failed my exam again.');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Clarification requested', { exact: true })).toBeVisible();
+
+  await page.request.post(poll, { headers });
+  await simulator.getByRole('button', { name: 'Speak and move in Webots' }).click();
+  expect(await (await page.request.post(poll, { headers })).json()).toBeNull();
+  await speechEvent('start');
+  await expect(simulator.getByRole('status')).toContainText('queued');
+  const job = await (await page.request.post(poll, { headers })).json();
+  expect(job.gesture_id).toBe('NEUTRAL_01');
+  const route = '/api/simulator/controller/jobs/' + job.id;
+  expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
+  await expect(page.getByRole('list', { name: 'Playback events' })).toContainText('Webots start observed');
+  await speechEvent('end');
+  expect((await page.request.post(route, {
+    headers, data: { state: 'completed', simulated_ms: 640 },
+  })).status()).toBe(204);
+  await expect(page.getByRole('list', { name: 'Playback events' })).toContainText('Playback completed');
+  const url = await page.getByRole('link', { name: 'JSON', exact: true }).getAttribute('href');
+  await expect.poll(async () => {
+    const { playback } = await (await page.request.get(url!)).json();
+    const browser = playback.find((item: { mode: string }) => item.mode === 'speech_webots');
+    const webots = playback.find((item: { mode: string }) => item.mode === 'webots');
+    if (!browser || !webots) return false;
+    expect(webots.speech_run_id).toBe(browser.run_id);
+    expect(webots.elapsed_ms).toBe(640);
+    expect(webots.queue_to_start_ms).toBeGreaterThanOrEqual(0);
+    expect(browser.speech_end_ms).toBeGreaterThanOrEqual(browser.speech_start_ms);
+    expect(browser.gesture_start_ms).toBeGreaterThanOrEqual(browser.speech_start_ms);
+    return true;
+  }).toBe(true);
+});

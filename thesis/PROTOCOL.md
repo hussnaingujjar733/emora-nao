@@ -27,7 +27,7 @@ Both conditions use the same Webots NAO model, view, speech voice, timing instru
 
 Pair B and C by participant and preserve the original order in the dataset. Report the paired rating differences, uncertainty intervals, sample size, missing pairs, exclusions and exact analysis procedure. Choose the sample size and analysis with the supervisor before recruitment. Software indicators include clarification request rate, correction acknowledgement, timeout rate and Webots gesture outcomes. These measures supplement, rather than replace, participant ratings.
 
-Flag deterministic fallback or missing delivery explicitly. Define the handling of these events before data collection. System latency and simulated gesture duration use different clocks. Report them separately. Browser speech and Webots motion can currently be triggered independently. Verify the approved presentation procedure during piloting before participant use.
+Flag deterministic fallback or missing delivery explicitly. Define the handling of these events before data collection. System latency and simulated gesture duration use different clocks. Report them separately. Combined playback queues Webots motion at the browser speech-start event and links the resulting timeline records. Verify audible speech and perceived timing during piloting before participant use.
 
 ## Readiness gates
 

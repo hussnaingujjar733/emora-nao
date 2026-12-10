@@ -14,6 +14,11 @@ from .store import EventStore
 WEBOTS_GESTURES = frozenset({"NEUTRAL_01", "JOY_01", "CONCERN_01"})
 
 
+class QueuePlayback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    speech_run_id: UUID | None = None
+
+
 class SimulatorEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state: Literal["started", "completed", "error"]
@@ -38,6 +43,8 @@ def simulator_router(store: EventStore, token: str | None) -> APIRouter:
             "outcome": state, "elapsed_ms": simulated_ms, "speech_start_ms": None,
             "gesture_start_ms": 0 if job["state"] == "started" else None,
             "gesture_end_ms": simulated_ms if state == "completed" else None,
+            "speech_run_id": str(job["speech_run_id"]) if job["speech_run_id"] else None,
+            "queue_to_start_ms": job["queue_to_start_ms"],
         })
         job["state"] = state
         job["simulated_ms"] = simulated_ms
@@ -55,7 +62,7 @@ def simulator_router(store: EventStore, token: str | None) -> APIRouter:
                     and time.monotonic() - last_poll < 5, "gesture_ids": sorted(WEBOTS_GESTURES)}
 
     @router.post("/sessions/{session_id}/interactions/{interaction_id}", status_code=201)
-    def queue(session_id: UUID, interaction_id: UUID):
+    def queue(session_id: UUID, interaction_id: UUID, playback: QueuePlayback | None = None):
         nonlocal active
         with lock:
             expire()
@@ -70,9 +77,11 @@ def simulator_router(store: EventStore, token: str | None) -> APIRouter:
             if gesture_id not in WEBOTS_GESTURES or turn["robot_event"]["status"] != "executed":
                 raise HTTPException(422, "This turn has no approved Webots clip.")
             active = uuid4()
+            queued_at = time.monotonic()
             jobs[active] = {"id": active, "session_id": session_id, "interaction_id": interaction_id,
                             "gesture_id": gesture_id, "state": "queued", "simulated_ms": None,
-                            "changed_at": time.monotonic()}
+                            "changed_at": queued_at, "queued_at": queued_at, "queue_to_start_ms": None,
+                            "speech_run_id": playback.speech_run_id if playback else None}
             if len(jobs) > 64:
                 jobs.popitem(last=False)
             return {"id": active, "state": "queued"}
@@ -108,7 +117,9 @@ def simulator_router(store: EventStore, token: str | None) -> APIRouter:
                 raise HTTPException(409, "Simulator job is no longer active.")
             job = jobs[job_id]
             if report.state == "started" and job["state"] == "claimed":
-                job.update(state="started", changed_at=time.monotonic())
+                now = time.monotonic()
+                job.update(state="started", changed_at=now,
+                           queue_to_start_ms=round((now - job["queued_at"]) * 1000))
                 return
             if (report.state == "error" and job["state"] in {"claimed", "started"}
                     or report.state == "completed" and job["state"] == "started" and report.simulated_ms > 0):

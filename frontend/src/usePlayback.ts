@@ -3,16 +3,19 @@ import { approvedGesture, type Motion } from './gestureClips';
 
 type Trace = { label: string; ms: number };
 type Cue = { interaction_id: string; session_id: string; reply: string; gesture: { id: string; duration_ms: number }; robot_event: { status: string } };
+export type WebotsPlayback = (
+  speechRunId: string | null, report: (state: 'started') => void, signal: AbortSignal,
+) => Promise<void>;
 type Outcome = 'completed' | 'cancelled' | 'error';
 type Metric = {
-  run_id: string; interaction_id: string; mode: 'speech' | 'visual'; outcome: Outcome;
-  elapsed_ms: number; speech_start_ms?: number; gesture_start_ms?: number; gesture_end_ms?: number;
+  run_id: string; interaction_id: string; mode: 'speech' | 'visual' | 'speech_webots'; outcome: Outcome;
+  elapsed_ms: number; speech_start_ms?: number; speech_end_ms?: number; gesture_start_ms?: number; gesture_end_ms?: number;
 };
 
 type Run = {
   cue: Cue; metric: Metric;
   token: number; timestamp: number; speech: boolean; motion: boolean;
-  utterance?: SpeechSynthesisUtterance; speechTimer?: number; motionTimer?: number;
+  webots?: AbortController; utterance?: SpeechSynthesisUtterance; speechTimer?: number; motionTimer?: number;
 };
 
 export function usePlayback(persist: (sessionId: string, metric: Metric) => void) {
@@ -21,14 +24,16 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
   const [motion, setMotion] = useState<Motion | null>(null);
   const [status, setStatus] = useState('idle');
   const [trace, setTrace] = useState<Trace[]>([]);
+  const [webotsActive, setWebotsActive] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const supported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
   function record(run: Run, label: string) {
     const ms = Math.round(performance.now() - run.timestamp);
     if (label === 'Speech started') run.metric.speech_start_ms = ms;
-    if (label === 'Gesture started') run.metric.gesture_start_ms = ms;
-    if (label === 'Gesture completed') run.metric.gesture_end_ms = ms;
+    if (label === 'Speech completed') run.metric.speech_end_ms = ms;
+    if (label === 'Gesture started' || label === 'Webots start observed') run.metric.gesture_start_ms = ms;
+    if (label === 'Gesture completed' || label === 'Webots completion observed') run.metric.gesture_end_ms = ms;
     run.metric.elapsed_ms = ms;
     setTrace(previous => [...previous, { label, ms }]);
   }
@@ -37,14 +42,16 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
     const run = active.current;
     if (!run) return;
     active.current = null;
+    run.webots?.abort();
     window.clearTimeout(run.speechTimer);
     window.clearTimeout(run.motionTimer);
     if (run.utterance && run.speech) window.speechSynthesis.cancel();
     if (show) {
-      if (run.motion) record(run, 'Gesture cancelled');
+      if (run.motion) record(run, run.webots ? 'Webots observation stopped' : 'Gesture cancelled');
       record(run, 'Playback interrupted');
       setMotion(null);
       setSpeaking(false);
+      setWebotsActive(false);
       setStatus('cancelled');
       if (run.metric.run_id) persist(run.cue.session_id, { ...run.metric, outcome: 'cancelled' });
     }
@@ -55,6 +62,7 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
   function complete(run: Run) {
     if (run.speech || run.motion) return;
     active.current = null;
+    setWebotsActive(false);
     const label = { completed: 'Playback completed', cancelled: 'Playback interrupted', error: 'Playback failed' };
     record(run, label[run.metric.outcome]);
     if (run.metric.run_id) persist(run.cue.session_id, { ...run.metric });
@@ -75,17 +83,28 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
     complete(run);
   }
 
-  function play(cue: Cue, speech: boolean, voice?: SpeechSynthesisVoice) {
+  function play(cue: Cue, speech: boolean, voice?: SpeechSynthesisVoice, webots?: WebotsPlayback) {
     cancel();
     const run: Run = {
       token: ++sequence.current, timestamp: performance.now(), speech, motion: false, cue,
       metric: { run_id: window.crypto.randomUUID?.() ?? '', interaction_id: cue.interaction_id,
-        mode: speech ? 'speech' : 'visual', outcome: 'completed', elapsed_ms: 0 },
+        mode: webots ? 'speech_webots' : speech ? 'speech' : 'visual', outcome: 'completed', elapsed_ms: 0 },
     };
     active.current = run;
+    setWebotsActive(Boolean(webots));
     setTrace([]);
 
     function gesture() {
+      if (webots) {
+        const controller = new AbortController();
+        run.webots = controller;
+        run.motion = true;
+        record(run, 'Webots gesture requested');
+        void webots(run.metric.run_id || null, () => {
+          if (active.current === run) record(run, 'Webots start observed');
+        }, controller.signal).then(() => finishWebots('completed'), () => finishWebots('error'));
+        return;
+      }
       const approved = approvedGesture(cue.gesture.id, cue.gesture.duration_ms);
       if (cue.robot_event.status !== 'executed' || !approved) {
         record(run, 'Gesture skipped');
@@ -100,6 +119,17 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
       );
     }
 
+    function finishWebots(outcome: 'completed' | 'error') {
+      if (active.current !== run || !run.motion) return;
+      run.motion = false;
+      if (outcome === 'error') {
+        run.metric.outcome = 'error';
+        if (!run.speech) setStatus('error');
+      }
+      record(run, outcome === 'completed' ? 'Webots completion observed' : 'Webots gesture unavailable');
+      complete(run);
+    }
+
     if (!speech) {
       setStatus('idle');
       gesture();
@@ -111,14 +141,15 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
       window.clearTimeout(run.speechTimer);
       run.speech = false;
       setSpeaking(false);
-      setStatus(outcome);
-      run.metric.outcome = outcome;
+      if (outcome !== 'completed') run.metric.outcome = outcome;
+      setStatus(run.metric.outcome);
       record(run, message);
       if (outcome !== 'completed' && run.motion) {
         window.clearTimeout(run.motionTimer);
+        run.webots?.abort();
         run.motion = false;
         setMotion(null);
-        record(run, 'Gesture cancelled');
+        record(run, run.webots ? 'Webots observation stopped' : 'Gesture cancelled');
       }
       complete(run);
     }
@@ -164,5 +195,5 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
     setStatus('idle');
   }
 
-  return { motion, animation, play, status, supported, speaking, trace, cancel, reset };
+  return { motion, animation, play, status, supported, speaking, webotsActive, trace, cancel, reset };
 }
