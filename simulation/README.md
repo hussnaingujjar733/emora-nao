@@ -26,6 +26,8 @@ npm --prefix frontend ci
 
 The launcher opens Webots and the Studio at `http://localhost:3000` with paid dialogue disabled. If Webots pauses, click its real-time Run control. On first opening the world, Webots may retrieve its versioned NAO assets. The launcher expects ports 3000 and 8765 to be free and stops the processes it started when closed.
 
+First, use **Check my setup** to run the microphone, speech and Webots device checks. Confirm what you actually hear and see, then download the setup report if needed.
+
 1. Wait for **Virtual controller connected** beneath the browser robot. Start **C · Adaptive** with **Mixed news and clarification**.
 2. Send the first prompt and click **Speak and move in Webots**. Listen for the clarification. The browser requests the neutral gesture when it receives the speech-start event.
 3. Load and send the correction prompt. Use the same button. Listen for the acknowledgement and watch NAO perform `JOY_01` and return to rest.

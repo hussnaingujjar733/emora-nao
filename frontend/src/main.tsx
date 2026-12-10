@@ -1,3 +1,4 @@
+import { SetupCheck } from './SetupCheck';
 import { VirtualNao } from './VirtualNao';
 import { ResearchLab, loadHistory, saveHistory, type Pilot } from './ResearchLab';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -34,6 +35,7 @@ function Studio() {
   const [history, setHistory] = useState(loadHistory);
   const [condition, setCondition] = useState('C');
   const [metricsError, setMetricsError] = useState('');
+  const [setupCheck, setSetupCheck] = useState(false);
   const playback = usePlayback((sessionId, metric) => {
     void fetch('/api/sessions/' + sessionId + '/playback', {
       method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' },
@@ -152,7 +154,12 @@ function Studio() {
       <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{provider === 'openai' ? 'OPENAI ENABLED' : 'DETERMINISTIC DEMO'}</span></div>
     </header>
     <main>
-      <div className="intro"><div className="kicker">HUMAN–ROBOT INTERACTION</div><h1>Research Studio</h1><p>Explore emotional interpretation, conversational repair, and expressive robot behaviour.</p></div>
+      <div className="intro setup-entry"><div><div className="kicker">HUMAN–ROBOT INTERACTION</div><h1>Research Studio</h1><p>Explore emotional interpretation, conversational repair, and expressive robot behaviour.</p></div>
+        <button type="button" className="secondary" disabled={pending || microphone.busy || playback.webotsActive}
+          onClick={() => { playback.cancel(); setSetupCheck(true); }}>Check my setup</button>
+      </div>
+      {setupCheck && <SetupCheck voice={voices.find(voice => voice.voiceURI === voiceId) ?? voices[0]}
+        onClose={() => setSetupCheck(false)} />}
       <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy}
         onStart={startPilot} onPrompt={prompt => { setText(prompt); setRecognitionMs(null); input.current?.focus(); }} />
       <div className="workspace">

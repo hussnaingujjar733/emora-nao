@@ -120,3 +120,21 @@ def test_demo_comparison_requires_matching_complete_scenarios(tmp_path):
         ).text)))
         assert [row["condition"] for row in rows] == ["A", "B", "C"]
         assert all(row["mode"] == "demo" for row in rows)
+
+
+def test_device_setup_uses_an_isolated_unlisted_demo_scenario(tmp_path, monkeypatch):
+    class NoPaidModel:
+        async def generate(self, *_):
+            pytest.fail("A device check must never call the configured model")
+
+    monkeypatch.setenv("EMORA_MODEL_PILOT_REQUEST_LIMIT", "4")
+    with TestClient(create_app(tmp_path / "device.sqlite3", model_provider=NoPaidModel())) as client:
+        scenario = {"scenario_id": "device-setup-v1", "condition": "C", "text": "I passed my exam!"}
+        assert all(item["id"] != scenario["scenario_id"] for item in client.get("/api/research/scenarios").json())
+        assert client.post("/api/interactions", json={**scenario, "model_pilot": True}).status_code == 422
+        assert client.post("/api/interactions", json={**scenario, "text": "private speech"}).status_code == 409
+        turn = client.post("/api/interactions", json=scenario).json()
+        assert turn["provider"] == "deterministic_demo" and turn["gesture"]["id"] == "JOY_01"
+        assert client.post("/api/interactions", json={**scenario, "session_id": turn["session_id"]}).status_code == 409
+        sessions = {condition: turn["session_id"] for condition in ("a", "b", "c")}
+        assert client.get("/api/research/comparison", params=sessions).status_code == 422

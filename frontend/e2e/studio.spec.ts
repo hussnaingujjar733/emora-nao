@@ -125,3 +125,72 @@ test('queues Webots on speech start and exports correlated timing', async ({ pag
     return true;
   }).toBe(true);
 });
+
+test('checks microphone, speech and Webots and downloads separately confirmed results', async ({ context, page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only' };
+  const poll = '/api/simulator/controller/next';
+  await context.grantPermissions(['microphone']);
+  await page.addInitScript(() => {
+    speechSynthesis.speak = utterance => {
+      setTimeout(() => utterance.dispatchEvent(new Event('start')), 30);
+      setTimeout(() => utterance.dispatchEvent(new Event('end')), 300);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Check my setup' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Check my setup' });
+  await expect(dialog.getByRole('button', { name: 'Finish recording' })).toBeVisible();
+  await page.waitForTimeout(2400);
+  await page.request.post(poll, { headers });
+  await expect(dialog.getByText('Phrase matched')).toBeVisible();
+  let job: { id: string; gesture_id: string } | null = null;
+  await expect.poll(async () => {
+    job ??= await (await page.request.post(poll, { headers })).json();
+    return job?.gesture_id;
+  }).toBe('JOY_01');
+  const route = '/api/simulator/controller/jobs/' + job!.id;
+  expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
+  expect((await page.request.post(route, {
+    headers, data: { state: 'completed', simulated_ms: 1440 },
+  })).status()).toBe(204);
+  await expect(dialog.getByText('Browser reported speech completed')).toBeVisible();
+  await expect(dialog.getByText(/Simulator reported motion completed/)).toBeVisible();
+  const confirmation = dialog.getByLabel('Did you hear the reply?');
+  await expect(confirmation).toHaveValue('');
+  await confirmation.selectOption('no');
+  await dialog.getByLabel('Did NAO move around the start of speech?').selectOption('yes');
+  const waiting = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download setup report' }).click();
+  const download = await waiting;
+  expect(download.suggestedFilename()).toBe('emora-setup-check.json');
+  const stream = await download.createReadStream();
+  let contents = '';
+  for await (const chunk of stream) contents += chunk.toString();
+  const report = JSON.parse(contents);
+  expect(report.transcription).toBe('matched');
+  expect(report.audible_speech_confirmed).toBe(false);
+  expect(report.perceived_synchronization_confirmed).toBe(true);
+  expect(report).not.toHaveProperty('transcript');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('log', { name: 'Conversation transcript' })).not.toContainText('I passed my exam!');
+});
+
+test('allows speech testing when microphone permission is denied and Webots is offline', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+    speechSynthesis.speak = utterance => {
+      setTimeout(() => utterance.dispatchEvent(new Event('start')), 30);
+      setTimeout(() => utterance.dispatchEvent(new Event('end')), 300);
+    };
+  });
+  await page.route('**/api/simulator/status', route =>
+    route.fulfill({ json: { enabled: false, connected: false, gesture_ids: [] } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Check my setup' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Check my setup' });
+  await expect(dialog.getByRole('alert')).toContainText('Microphone permission was denied');
+  await dialog.getByRole('button', { name: 'Continue with playback' }).click();
+  await expect(dialog.getByText('Browser reported speech completed')).toBeVisible();
+  await expect(dialog.getByText(/Webots unavailable/)).toBeVisible();
+  await expect(dialog.getByLabel('Did NAO move around the start of speech?')).toHaveCount(0);
+});

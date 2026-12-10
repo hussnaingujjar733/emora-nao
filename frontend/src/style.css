@@ -97,3 +97,15 @@ dd { margin:0; font-size:14px; font-weight:650; }
 @media (max-width: 700px) { .run-grid { grid-template-columns:1fr; } }
 .simulator-strip { display:flex; flex-wrap:wrap; align-items:center; gap:9px 14px; padding:10px 18px; border-top:1px solid var(--line); font-size:12px; }
 .simulator-strip p, .simulator-strip span { margin:0; color:var(--muted); font-size:12px; }
+.setup-entry { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:12px; }
+.setup-entry button { margin-bottom:3px; }
+.setup-check { padding:0; width:min(570px, calc(100vw - 28px)); max-height:calc(100dvh - 28px);
+  color:#e4edf5; border:1px solid #355361; border-radius:14px; background:#152231; overflow:auto; }
+.setup-check::backdrop { background:#080d15cb; }
+.setup-check-body { display:grid; gap:14px; padding:16px 19px; }
+.setup-check-body > button { justify-self:start; }
+.setup-check .setup-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; }
+.setup-check .setup-results div { padding:10px; border-bottom:1px solid var(--line); }
+.setup-answers { display:grid; gap:10px; }
+.setup-answers label { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; }
+.setup-answers select { border:1px solid var(--line); border-radius:6px; padding:5px; background:#172535; color:inherit; }

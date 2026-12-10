@@ -64,3 +64,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The pilot runner completed 20 turns through the Studio and real Webots NAO V5 with instrumented browser speech. It ran both scenarios in both orders. B logged 0 clarifications and 0 repairs. C logged 2 clarifications and 4 repairs. All 20 turns had linked playback records. See [the pilot report](thesis/PILOT_RESULTS.md).
 - JiWER measured PocketSphinx at 10% word error rate (one error in ten reference words), with 664.5 ms median clip processing time on the three synthetic fixtures and three repetitions. Faster-Whisper imported successfully, but Cloud still returned HTTP 403 for the official model weights. A two-engine accuracy ranking remains pending.
 - No live paid calls or participant data were used.
+
+## Guided device setup check
+
+- 34 backend tests and 14 Chromium tests passed. TypeScript and the production frontend build passed.
+- Browser tests verified automatic recording and transcription, the protected diagnostic turn, controller handoff, user confirmations, report download, and the fallback when microphone permission is denied and the simulator is offline.
+- A separate end-to-end run started the check with one button on Chromium. A prerecorded virtual microphone matched the phrase, instrumented speech start/end events triggered real Webots R2025a motion, and the NAO controller reported JOY_01 complete after 1472 simulated ms. The downloaded report left both human observations unset and excluded the transcript. Browser observations included polling latency. This run did not verify audible speech, human microphone input, or perceived synchronization.

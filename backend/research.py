@@ -28,6 +28,10 @@ SCENARIOS = {
 }
 
 
+SETUP_SCENARIO_ID = "device-setup-v1"
+SETUP_PROMPT = "I passed my exam!"
+
+
 class PlaybackMetric(BaseModel):
     model_config = ConfigDict(extra="forbid")
     run_id: UUID

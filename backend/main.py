@@ -18,7 +18,7 @@ from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
-from .research import SCENARIOS, Condition, research_router
+from .research import SCENARIOS, SETUP_PROMPT, SETUP_SCENARIO_ID, Condition, research_router
 from .simulator import simulator_router
 from .store import EventStore
 
@@ -146,11 +146,16 @@ def create_app(
                 raise HTTPException(503, "Model pilot is disabled.")
             step = None
             if scenario_id is not None:
-                scenario = SCENARIOS.get(scenario_id)
-                if scenario is None:
-                    raise HTTPException(422, "Unknown scenario version.")
+                if scenario_id == SETUP_SCENARIO_ID:
+                    if model_pilot or condition != Condition.C:
+                        raise HTTPException(422, "Device setup uses the adaptive demo condition.")
+                    prompts = [SETUP_PROMPT]
+                else:
+                    scenario = SCENARIOS.get(scenario_id)
+                    if scenario is None:
+                        raise HTTPException(422, "Unknown scenario version.")
+                    prompts = scenario["turns"]
                 step = last["scenario_step"] + 1 if last else 0
-                prompts = scenario["turns"]
                 if step >= len(prompts) or payload.text != prompts[step]:
                     raise HTTPException(409, "Send the next scenario prompt exactly as shown.")
             previous = Emotion(last["interpretation"]["emotion"]) if last else None

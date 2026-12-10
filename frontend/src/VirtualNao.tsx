@@ -1,20 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { type WebotsPlayback } from './usePlayback';
 
-type Turn = { session_id: string; interaction_id: string; gesture: { id: string } };
-type Status = { enabled: boolean; connected: boolean; gesture_ids: string[] };
-type Job = { id: string; state: 'queued' | 'claimed' | 'started' | 'completed' | 'error'; simulated_ms?: number };
-const pending = (job: Job) => ['queued', 'claimed', 'started'].includes(job.state);
+import { fetchWebotsStatus, playWebots, type WebotsCue, type WebotsJob, type WebotsStatus } from './webots';
 
 export function VirtualNao({ turn, speechEnabled, synced, onSpeak, onStop }: {
-  turn?: Turn;
+  turn?: WebotsCue;
   speechEnabled: boolean;
   synced: boolean;
   onSpeak: (motion: WebotsPlayback) => void;
   onStop: () => void;
 }) {
-  const [status, setStatus] = useState<Status>();
-  const [job, setJob] = useState<Job>();
+  const [status, setStatus] = useState<WebotsStatus>();
+  const [job, setJob] = useState<WebotsJob>();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
@@ -23,8 +20,8 @@ export function VirtualNao({ turn, speechEnabled, synced, onSpeak, onStop }: {
     const abort = new AbortController();
     async function refresh() {
       try {
-        const response = await fetch('/api/simulator/status', { signal: abort.signal });
-        if (response.ok && !abort.signal.aborted) setStatus(await response.json());
+        const result = await fetchWebotsStatus(abort.signal);
+        if (!abort.signal.aborted) setStatus(result);
       } catch {
         if (!abort.signal.aborted) setStatus(undefined);
       }
@@ -34,7 +31,7 @@ export function VirtualNao({ turn, speechEnabled, synced, onSpeak, onStop }: {
     return () => { abort.abort(); active.current?.abort(); window.clearInterval(timer); };
   }, []);
 
-  function motion(cue: Turn): WebotsPlayback {
+  function motion(cue: WebotsCue): WebotsPlayback {
     return async (speechRun, report, stop) => {
       if (active.current) throw new Error('The simulator is already running a gesture.');
       const controller = new AbortController();
@@ -43,30 +40,15 @@ export function VirtualNao({ turn, speechEnabled, synced, onSpeak, onStop }: {
       setRunning(true);
       setJob(undefined);
       setError('');
-      const base = '/api/simulator/sessions/' + cue.session_id;
       try {
-        const response = await fetch(base + '/interactions/' + cue.interaction_id, {
-          method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ speech_run_id: speechRun || null }),
-        });
-        const queued = await response.json();
-        if (!response.ok) throw new Error(queued.detail ?? 'Could not start Webots gesture.');
-        let current: Job = queued;
-        setJob(current);
         let sawStart = false;
-        while (pending(current)) {
-          await new Promise(resolve => window.setTimeout(resolve, 200));
-          const update = await fetch(base + '/jobs/' + current.id, { signal });
-          if (!update.ok) throw new Error('Could not read the Webots job status.');
-          current = await update.json();
-          signal.throwIfAborted();
+        await playWebots(cue, speechRun, signal, current => {
           setJob(current);
           if (current.state === 'started' && !sawStart) {
             sawStart = true;
             report('started');
           }
-        }
-        if (current.state !== 'completed') throw new Error('Webots did not complete the gesture.');
+        });
       } catch (failure) {
         if (stop.aborted) {
           setError('Audio stopped. A queued Webots clip may still finish and return to rest.');
