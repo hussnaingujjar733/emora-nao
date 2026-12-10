@@ -12,3 +12,5 @@
 - Thesis: prepare a verified literature review, hypotheses, ethics protocol, evaluation methodology, reproducibility steps and results templates.
 
 The Webots NAO bridge now runs neutral, joy and concern clips for the exam scenario. Finish local desktop acceptance before freezing the simulated study protocol. Real model benchmarking and participant ethics approval remain separate tasks.
+
+The B/C rehearsal profile fixes prompt text, scenario order and expected gesture, clarification and repair events. The automated runner has completed all 20 turns. The configured model-pilot route is covered by mock HTTP tests. Run a separately authorized capped live pilot and review the speech recognizer comparison before final participant protocol approval.

@@ -39,7 +39,7 @@ Use the [real-browser acceptance checklist](BROWSER_ACCEPTANCE.md) to verify dev
 
 ### Offline recognizer benchmark
 
-Run `python -m backend.speech_benchmark tests/fixtures/english.json` for the PocketSphinx baseline. For a side-by-side run, install `faster-whisper==1.1.1` and add `--whisper-model /path/to/local/faster-whisper-tiny.en` with a trusted local Systran model snapshot. The runner compares normalized word edit rates and CPU recognition times using decoded audio shared by both engines. Decoder I/O and Faster-Whisper model load are outside the timed region. The three synthetic clips are a smoke corpus and cannot estimate real-speech accuracy.
+Run `python -m backend.speech_benchmark tests/fixtures/english.json` for the PocketSphinx baseline. For a side-by-side run, install the optional `requirements-whisper.txt` and add `--whisper-model /path/to/local/faster-whisper-tiny.en` with a trusted local Systran model snapshot. The runner computes normalized word error rate with JiWER and compares repeated CPU recognition times using decoded audio shared by both engines. Decoder I/O and Faster-Whisper model load are outside the timed region. The three synthetic clips are a smoke corpus and cannot estimate real-speech accuracy.
 
 ## Model configuration
 
@@ -74,3 +74,7 @@ Completed run IDs are kept in this browser (up to 25 per scenario and condition)
 ## Simulated NAO
 
 The [Webots guide](simulation/README.md) contains the local launcher and a B/C acceptance checklist for the virtual NAO V5. Webots results are included in the exported session timeline.
+
+## Repeatable B/C software pilot
+
+With the local Webots launcher running, execute `npm --prefix frontend run pilot`. The runner checks the registered text against the versioned profile, runs both scenarios in both B/C orders and saves a Markdown report plus detailed JSON. Set `CHROMIUM_PATH` to an installed Chromium executable or install the Playwright browser first. See the [pilot runbook](thesis/PILOT_RUNBOOK.md) for reproduction and later live-study gates.

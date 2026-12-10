@@ -13,12 +13,12 @@ The primary comparison is B versus C. It tests the combined adaptation policy. I
 | B | Generative dialogue from the frozen model configuration and neutral robot behaviour. |
 | C | The same model and configuration, with provisional affect, clarification, explicit repair and reviewed visual gestures. |
 
-Both conditions use the same Webots NAO model, view, speech voice, timing instructions and session duration rules. Condition A remains available for rehearsals. Deterministic scenario rehearsals exercise the implementation and are kept out of the participant dataset.
+Both conditions use the same Webots NAO model, view, speech voice, timing instructions and session duration rules. Condition A remains available for rehearsals. Deterministic scenario rehearsals exercise the implementation and are kept out of the participant dataset. The versioned [software pilot profile](pilot_profile.json) fixes the prompts, outcomes and orders for repeatable pre-study checks.
 
 ## Session procedure
 
 1. Obtain approval for the study procedure, recording policy and participant information sheet. Collect consent using the approved process before starting a participant session.
-2. Assign a pseudonymous participant code and an AB/BA-equivalent order for the B/C conditions using balanced assignment. Allocate matched scenarios or counterbalance the scenario-to-condition mapping. Use the same instructions and an initial practice turn across orders.
+2. Assign a pseudonymous participant code and an order of B then C or C then B using balanced assignment. Allocate matched scenarios or counterbalance the scenario-to-condition mapping. Use the same instructions and an initial practice turn across orders.
 3. Run each condition in a new session. Record the protocol version, scenario, condition, model snapshot, adapter settings and any playback or model failure. Lock approved settings before data collection.
 4. Ask the primary rating after each condition using the same wording and scale. Proposed item for review: “How appropriate were the robot's responses for the situation?” Use a seven-point scale from “Not at all appropriate” to “Very appropriate.”
 5. Record secondary ratings such as naturalness and perceived trust separately from automated events. Collect a short optional explanation if approved. Follow the approved retention and withdrawal procedure.

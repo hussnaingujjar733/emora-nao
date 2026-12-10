@@ -72,7 +72,7 @@ def research_router(store: EventStore) -> APIRouter:
             turns = data["interactions"]
             first = turns[0] if turns else {}
             selected = first.get("scenario_id")
-            if (selected not in SCENARIOS or first.get("condition") != condition
+            if (selected not in SCENARIOS or first.get("condition") != condition or first.get("model_pilot", False)
                     or scenario_id not in (None, selected)
                     or len(turns) != len(SCENARIOS[selected]["turns"])):
                 raise HTTPException(422, "Select a complete run of the same scenario for each condition.")
@@ -114,7 +114,7 @@ def research_router(store: EventStore) -> APIRouter:
         data = store.research(session_id)
         if format == "json":
             return data
-        columns = ["kind", "condition", "interaction_id", "run_id", "provider", "model",
+        columns = ["kind", "condition", "model_pilot", "interaction_id", "run_id", "provider", "model",
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
                    "mode", "outcome", "elapsed_ms", "speech_start_ms", "speech_end_ms", "speech_run_id",
                    "queue_to_start_ms", "gesture_start_ms",

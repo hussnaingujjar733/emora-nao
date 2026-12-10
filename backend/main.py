@@ -31,6 +31,7 @@ class TurnInput(BaseModel):
     session_id: UUID = Field(default_factory=uuid4)
     condition: Condition | None = None
     scenario_id: str | None = Field(default=None, max_length=80)
+    model_pilot: bool | None = None
     transcription_ms: float | None = Field(default=None, ge=0, le=120000)
 
 
@@ -52,6 +53,7 @@ class TurnEvent(BaseModel):
     condition: Condition = Condition.C
     scenario_id: str | None = None
     scenario_step: int | None = None
+    model_pilot: bool = False
     model: str | None = None
     interpretation: Interpretation
     previous_emotion: Emotion | None
@@ -103,6 +105,10 @@ def create_app(
     dialogue = dialogue or DemoProvider()
     robot = robot or MockRobot()
     locks = [asyncio.Lock() for _ in range(64)]
+    pilot_limit = int(os.getenv("EMORA_MODEL_PILOT_REQUEST_LIMIT", "0"))
+    if pilot_limit < 0:
+        raise ValueError("EMORA_MODEL_PILOT_REQUEST_LIMIT must be nonnegative")
+    pilot_requests = 0
 
     @app.get("/api/health")
     def health():
@@ -121,6 +127,7 @@ def create_app(
 
     @app.post("/api/interactions", response_model=Turn)
     async def interact(payload: TurnInput):
+        nonlocal pilot_requests
         started = perf_counter()
         async with locks[payload.session_id.int % len(locks)]:
             last = store.latest(payload.session_id)
@@ -130,6 +137,13 @@ def create_app(
             scenario_id = last.get("scenario_id") if last else payload.scenario_id
             if payload.scenario_id is not None and payload.scenario_id != scenario_id:
                 raise HTTPException(409, "Scenario is fixed for this session.")
+            model_pilot = last.get("model_pilot", False) if last else bool(payload.model_pilot)
+            if payload.model_pilot is not None and payload.model_pilot != model_pilot:
+                raise HTTPException(409, "Model pilot mode is fixed for this session.")
+            if model_pilot and (condition == Condition.A or scenario_id is None):
+                raise HTTPException(422, "Model pilots require a B or C scenario.")
+            if model_pilot and (not app.state.model or not pilot_limit):
+                raise HTTPException(503, "Model pilot is disabled.")
             step = None
             if scenario_id is not None:
                 scenario = SCENARIOS.get(scenario_id)
@@ -156,7 +170,12 @@ def create_app(
             usage = None
             model_failed = False
             configured_model = None
-            if app.state.model and condition != Condition.A and scenario_id is None:
+            use_model = app.state.model and condition != Condition.A and (model_pilot or scenario_id is None and not pilot_limit)
+            if use_model:
+                if model_pilot:
+                    if pilot_requests >= pilot_limit:
+                        raise HTTPException(429, "Model pilot request limit reached.")
+                    pilot_requests += 1
                 configured_model = getattr(app.state.model, "model", None)
                 try:
                     generated, usage = await asyncio.wait_for(
@@ -198,7 +217,7 @@ def create_app(
             turn = Turn(
                 interaction_id=uuid4(), session_id=payload.session_id, created_at=datetime.now(UTC),
                 provider=provider, condition=condition, scenario_id=scenario_id, scenario_step=step,
-                model=configured_model, reply=reply, interpretation=interpretation,
+                model_pilot=model_pilot, model=configured_model, reply=reply, interpretation=interpretation,
                 previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
@@ -207,7 +226,7 @@ def create_app(
             )
             logged = turn.model_dump(mode="json", exclude={"reply"})
             store.append(payload.session_id, interpretation.emotion, logged)
-            if app.state.model and condition != Condition.A and scenario_id is None:
+            if use_model:
                 histories[payload.session_id] = histories.get(payload.session_id, [])[-6:] + [
                     {"role": "user", "content": payload.text}, {"role": "assistant", "content": reply}
                 ]

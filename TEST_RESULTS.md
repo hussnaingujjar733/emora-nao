@@ -56,3 +56,11 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The combined-playback browser test verified that Webots is queued only after the browser reports speech start. JSON linked browser and controller rows, and a live session CSV contained both links and timings.
 - Chromium drove the mixed-news scenario through the actual Webots R2025a NAO controller with instrumented speech start/end callbacks. B returned two neutral clips without repair. In C, clarification produced a neutral clip and the next turn repaired the interpretation and ran JOY_01. All four Webots jobs completed. Simulated durations were 672 and 640 ms in B, and 640 and 1440 ms in C. Server queue-to-start measurements were 80–142 ms in this run.
 - Audible playback and perceived synchronization on a user device remain acceptance checks. No paid model calls or participant data collection took place.
+
+## Repeatable B/C software pilot
+
+- 33 backend tests passed with system FFmpeg and with the pinned bundled test FFmpeg. New HTTP mock tests exercised the same model schema under B and C, the local clarification and repair policy, the session lock, and the per-process model request ceiling.
+- Production frontend build and 12 Chromium tests passed against system FFmpeg.
+- The pilot runner completed 20 turns through the Studio and real Webots NAO V5 with instrumented browser speech. It ran both scenarios in both orders. B logged 0 clarifications and 0 repairs. C logged 2 clarifications and 4 repairs. All 20 turns had linked playback records. See [the pilot report](thesis/PILOT_RESULTS.md).
+- JiWER measured PocketSphinx at 10% word error rate (one error in ten reference words), with 664.5 ms median clip processing time on the three synthetic fixtures and three repetitions. Faster-Whisper imported successfully, but Cloud still returned HTTP 403 for the official model weights. A two-engine accuracy ranking remains pending.
+- No live paid calls or participant data were used.

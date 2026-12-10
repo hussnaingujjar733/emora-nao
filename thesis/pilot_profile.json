@@ -1,0 +1,30 @@
+{
+  "profile_id": "simulated-nao-bc-v1",
+  "run_type": "software_rehearsal",
+  "provider": "deterministic_demo",
+  "simulator": "Webots R2025a",
+  "robot": "NAO V5 red",
+  "speech_clock": "instrumented browser events",
+  "trial_orders": [["B", "C"], ["C", "B"]],
+  "scenarios": [
+    {
+      "id": "mixed-news-v1",
+      "title": "Mixed news and clarification",
+      "prompts": ["Great, I failed my exam again.", "Actually, I'm happy."],
+      "expected_adaptive": [
+        {"gesture": "NEUTRAL_01", "clarification": true, "repair": false},
+        {"gesture": "JOY_01", "clarification": false, "repair": true}
+      ]
+    },
+    {
+      "id": "exam-repair-v1",
+      "title": "Exam result and repair",
+      "prompts": ["I passed my exam!", "I failed my exam.", "Actually, I'm relieved!"],
+      "expected_adaptive": [
+        {"gesture": "JOY_01", "clarification": false, "repair": false},
+        {"gesture": "CONCERN_01", "clarification": false, "repair": false},
+        {"gesture": "JOY_01", "clarification": false, "repair": true}
+      ]
+    }
+  ]
+}
