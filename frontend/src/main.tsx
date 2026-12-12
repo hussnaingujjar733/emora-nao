@@ -67,7 +67,15 @@ function Studio() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const voice = voices.find(item => item.voiceURI === voiceId) ?? voices[0];
   const [recognitionMs, setRecognitionMs] = useState<number | null>(null);
+  const [handsFree, setHandsFree] = useState(false);
+  const voiceSession = useRef<AudioContext | null>(null);
+  const submitting = useRef(false);
   const microphone = useMicrophone(result => {
+    const activeVoice = voiceSession.current;
+    if (activeVoice) {
+      void submitTurn(result.text.slice(0, 2000), result.transcription_ms, activeVoice);
+      return;
+    }
     setText(result.text.slice(0, 2000));
     setRecognitionMs(result.transcription_ms);
     input.current?.focus();
@@ -126,23 +134,96 @@ function Studio() {
     input.current?.focus();
   }
 
-  async function send(event: FormEvent) {
+  function startHandsFree() {
+    if (voiceSession.current || pending || microphone.busy || simulatorMoving || pilot || setupCheck) return;
+    try {
+      const context = new AudioContext();
+      voiceSession.current = context;
+      setHandsFree(true);
+      setRecognitionMs(null);
+      setError('');
+      playback.reset();
+      void microphone.start(context);
+    } catch {
+      setError('Hands-free voice could not start. You can still record manually or type.');
+    }
+  }
+
+  function stopHandsFree(preserveMicError = false) {
+    const context = voiceSession.current;
+    voiceSession.current = null;
+    setHandsFree(false);
+    if (!preserveMicError) microphone.cancel();
+    playback.cancel();
+    if (context) void context.close().catch(() => {});
+  }
+
+  useEffect(() => {
+    const context = voiceSession.current;
+    if (!handsFree || !context) return;
+    if (microphone.status === 'error') {
+      stopHandsFree(true);
+      return;
+    }
+    if (pending || microphone.busy || playback.speaking || playback.webotsActive) return;
+    if (playback.status === 'error') {
+      stopHandsFree();
+      setError('Hands-free stopped when playback failed. The reply is available as text.');
+      return;
+    }
+    if (microphone.status === 'ready') {
+      const resume = window.setTimeout(() => {
+        if (voiceSession.current === context) void microphone.start(context);
+      }, 250);
+      return () => window.clearTimeout(resume);
+    }
+  }, [handsFree, pending, microphone.status, microphone.busy, playback.speaking, playback.webotsActive, playback.status]);
+
+  useEffect(() => {
+    if (!handsFree) return;
+    function onVisibilityChange() {
+      if (document.hidden && voiceSession.current) stopHandsFree();
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [handsFree]);
+
+  useEffect(() => () => {
+    const context = voiceSession.current;
+    voiceSession.current = null;
+    if (context) void context.close().catch(() => {});
+  }, []);
+
+  function send(event: FormEvent) {
     event.preventDefault();
-    const message = text.trim();
-    if (!message || pending || microphone.busy || simulatorMoving) return;
+    if (voiceSession.current || microphone.busy || simulatorMoving) return;
+    void submitTurn(text, recognitionMs);
+  }
+
+  async function submitTurn(inputText: string, transcriptionMs: number | null, voiceTurn?: AudioContext) {
+    const message = inputText.trim();
+    if (submitting.current) return;
+    if (!message) {
+      if (voiceTurn) {
+        stopHandsFree();
+        setError('The microphone did not produce a transcript. Try hands-free again or type your message.');
+      }
+      return;
+    }
     if (pilot && message !== pilot.scenario.turns[messages.length]) {
       setError('Use the next scenario prompt exactly as shown.');
       return;
     }
     playback.cancel();
     setError('');
+    submitting.current = true;
     setPending(true);
     try {
       const response = await fetch('/api/interactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: message, condition, transcription_ms: recognitionMs,
+          text: message, condition, transcription_ms: transcriptionMs,
           ...(pilot ? { scenario_id: pilot.scenario.id } : {}),
           ...(session.current ? { session_id: session.current } : {}),
         }),
@@ -155,38 +236,49 @@ function Studio() {
         remember(pilot.scenario.id, pilot.condition, turn.session_id);
       }
       setMessages(previous => [...previous, { text: message, turn }]);
-      if (liveView) {
+      if (voiceTurn) {
+        if (voiceSession.current === voiceTurn) playback.play(turn, true, voice, voiceTarget(turn));
+      } else if (liveView) {
         playback.reset();
         if (canMoveInWebots(turn)) simulation.play(turn);
       } else playback.play(turn, false);
-      setText('');
-      setRecognitionMs(null);
+      if (!voiceTurn) {
+        setText('');
+        setRecognitionMs(null);
+      }
       setHealth('online');
     } catch (failure) {
+      if (voiceTurn && voiceSession.current === voiceTurn) stopHandsFree();
       setError(failure instanceof Error ? failure.message : 'Interaction failed.');
     } finally {
+      submitting.current = false;
       setPending(false);
     }
+  }
+
+  function voiceTarget(turn: Turn): WebotsPlayback | 'none' | undefined {
+    if (liveView) return canMoveInWebots(turn) ? simulation.motion(turn) : 'none';
   }
 
   function playReply(webots?: WebotsPlayback) {
     if (!latest || !playback.supported) return;
     if (playback.speaking) playback.cancel();
-    else {
-      const target = liveView ? canMoveInWebots(latest) ? simulation.motion(latest) : 'none' : undefined;
-      playback.play(latest, true, voice, webots ?? target);
-    }
+    else playback.play(latest, true, voice, webots ?? voiceTarget(latest));
   }
 
   const metrics = latest?.metrics;
   const mode = modes[provider] ?? modes.deterministic_demo;
+  const handsFreeSupported = microphone.supported && playback.supported && typeof AudioContext === 'function';
+  const voiceStatus = pending ? 'Preparing reply' : playback.speaking ? 'Speaking reply'
+    : playback.webotsActive ? 'Waiting for Webots motion' : microphone.status === 'recording' ? 'Listening · pause to send'
+    : microphone.status === 'transcribing' ? 'Transcribing' : microphone.status;
   return <div className="studio">
     <header className="top"><div className="brand"><span className="logo" aria-hidden="true">◈</span> EMORA<span className="accent">·</span>NAO <span className="version">2.0</span></div>
       <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{mode.label}</span></div>
     </header>
     <main>
       <div className="intro setup-entry"><div><h1>Research Studio</h1><p>Human–robot interaction, emotional adaptation and conversational repair.</p></div>
-        <button type="button" className="secondary" disabled={pending || microphone.busy || playback.webotsActive}
+        <button type="button" className="secondary" disabled={pending || microphone.busy || playback.webotsActive || handsFree}
           onClick={() => { playback.cancel(); setSetupCheck(true); }}>Check my setup</button>
       </div>
       {setupCheck && <SetupCheck voice={voice}
@@ -198,7 +290,7 @@ function Studio() {
         <section className="panel robot" aria-labelledby="robot-heading">
           <div className="panel-header">
             <div><h2 id="robot-heading">Robot viewport</h2><p>{liveView ? 'NAO V5 · Webots simulation' : 'Generic humanoid · Browser simulation'}</p></div>
-            {simulator?.browser_view && <button className="secondary" type="button" onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
+            {simulator?.browser_view && <button className="secondary" type="button" disabled={handsFree} onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
               {liveView ? 'Show browser avatar' : 'Show live Webots'}
             </button>}
           </div>
@@ -207,7 +299,8 @@ function Studio() {
           </>}</div>
           <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
           {simulator?.enabled && <VirtualNao turn={latest} status={simulator} simulation={simulation} synced={playback.webotsActive}
-            speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy}
+            speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy && !handsFree}
+            manualDisabled={handsFree}
             onSpeak={playReply} onStop={() => playback.cancel()} />}
         </section>
         <section className="panel conversation" aria-labelledby="conversation-heading">
@@ -217,7 +310,7 @@ function Studio() {
                 <option value="">Default local voice</option>
                 {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
               </select>}
-              <button type="button" className="secondary" disabled={!latest || !playback.supported || pending || microphone.busy || (simulatorMoving && !playback.speaking)}
+              <button type="button" className="secondary" disabled={!latest || !playback.supported || pending || microphone.busy || ((simulatorMoving || handsFree) && !playback.speaking)}
                 onClick={() => playReply()} title={playback.supported ? 'Play the latest reply' : 'Speech synthesis unavailable'}>
                 {playback.speaking ? 'Stop audio' : 'Read reply'}
               </button>
@@ -225,11 +318,11 @@ function Studio() {
           </div>
           <div className="session-toolbar audio-controls">
             <label htmlFor="condition">Condition</label>
-            <select id="condition" value={condition} disabled={pending || microphone.busy || Boolean(latest) || Boolean(pilot)}
+            <select id="condition" value={condition} disabled={pending || microphone.busy || handsFree || Boolean(latest) || Boolean(pilot)}
               onChange={event => setCondition(event.target.value)}>
               <option value="A">A · Scripted</option><option value="B">B · Neutral</option><option value="C">C · Adaptive</option>
             </select>
-            {latest && <button type="button" className="secondary" disabled={pending || microphone.busy} onClick={resetSession}>New session</button>}
+            {latest && <button type="button" className="secondary" disabled={pending || microphone.busy || handsFree} onClick={resetSession}>New session</button>}
           </div>
           <div className="messages" ref={log} role="log" aria-label="Conversation transcript">
             {messages.length === 0 && <div className="empty"><span aria-hidden="true">✦</span><h3>Start a conversation</h3><p>Send a message or try an example below.</p></div>}
@@ -239,22 +332,29 @@ function Studio() {
             </div>)}
           </div>
           <div className="compose">
-            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending || microphone.busy} onClick={() => { setRecognitionMs(null); setText(example); input.current?.focus(); }}>{example}</button>)}</div>
+            <div className="examples">{examples.map(example => <button type="button" key={example} disabled={pending || microphone.busy || handsFree} onClick={() => { setRecognitionMs(null); setText(example); input.current?.focus(); }}>{example}</button>)}</div>
             <div className="audio-controls">
-              <button type="button" className="secondary" disabled={!microphone.supported || pending || (microphone.busy && microphone.status !== 'recording')}
-                onClick={() => { if (microphone.status === 'recording') microphone.stop(); else { playback.cancel(); setRecognitionMs(null); void microphone.start(); } }}>
-                {microphone.status === 'recording' ? 'Stop recording' : 'Record voice'}
-              </button>
-              {microphone.busy && <button type="button" className="secondary" onClick={microphone.cancel}>Cancel recording</button>}
-              <span role="status" aria-label="Microphone status">{microphone.supported ? microphone.status : 'Microphone requires a supported browser and secure connection'}</span>
+              {handsFree ? <button type="button" className="secondary" onClick={() => stopHandsFree()}>Stop hands-free</button>
+                : <>
+                  <button type="button" className="secondary" disabled={!microphone.supported || pending || (microphone.busy && microphone.status !== 'recording')}
+                    onClick={() => { if (microphone.status === 'recording') microphone.stop(); else { playback.cancel(); setRecognitionMs(null); void microphone.start(); } }}>
+                    {microphone.status === 'recording' ? 'Stop recording' : 'Record voice'}
+                  </button>
+                  {microphone.busy && <button type="button" className="secondary" onClick={microphone.cancel}>Cancel recording</button>}
+                  <button type="button" className="secondary" disabled={!handsFreeSupported || pending || microphone.busy || simulatorMoving || Boolean(pilot) || setupCheck}
+                    onClick={startHandsFree}>Start hands-free</button>
+                </>}
+              <span role="status" aria-label={handsFree ? 'Hands-free status' : 'Microphone status'}>
+                {handsFree ? voiceStatus : microphone.supported ? microphone.status : 'Microphone requires a supported browser and secure connection'}
+              </span>
             </div>
             {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
-            <form onSubmit={send}><input readOnly={microphone.busy} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || !text.trim()}>{pending ? 'Sending…' : 'Send'}</button></form>
+            <form onSubmit={send}><input readOnly={microphone.busy || handsFree} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || handsFree || !text.trim()}>{pending ? 'Sending…' : 'Send'}</button></form>
             {error && <p className="error" role="alert">{error}</p>}
           </div>
         </section>
       </div>
-      <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy}
+      <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy || handsFree}
         onStart={startPilot} onPrompt={prompt => { setText(prompt); setRecognitionMs(null); input.current?.focus(); }} onRun={remember} />
       <section className="panel telemetry" id="telemetry" aria-label="Latest interaction metrics">
         <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div>

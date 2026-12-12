@@ -20,3 +20,5 @@ The in-browser reference comparison now runs all three conditions and exports th
 The optional Render Webots deployment profile includes a simulator readiness probe. Publish it on an authorized full-simulator instance and confirm the camera, gesture acknowledgements and setup checklist over its public HTTPS origin.
 
 Use the optional pinned local model profile for a no-paid-API B/C pilot on a computer or Codespace with sufficient resources. Compare repeat runs under the same model, prompts and timing protocol before drawing conclusions about emotional appropriateness or response quality.
+
+Run the hands-free acceptance steps on a user device and check audible playback, silence detection, gesture onset and interruption on a live Codespaces HTTPS session.
