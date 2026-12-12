@@ -1,0 +1,16 @@
+# Optional full simulator service. The 1c-2g instance is a paid Render plan.
+services:
+  - type: web
+    name: emora-nao-webots
+    runtime: docker
+    branch: develop/emora-studio
+    plan: 1c-2g
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/simulator/ready
+    envVars:
+      - key: EMORA_BUILD_TARGET
+        value: webots
+      - key: PORT
+        value: "10000"
+      - key: EMORA_ENABLE_PAID_API
+        value: "0"

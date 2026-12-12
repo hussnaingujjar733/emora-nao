@@ -34,14 +34,36 @@ GitHub Pages can serve a static site. The Python API and transcription service r
 
 ## Full Studio and Webots at one address
 
-The `webots` image runs the actual R2025a simulator and its fixed NAO camera. Studio shows that camera inside **Robot viewport** and keeps the existing **Play in Webots** and **Speak and move in Webots** controls. **Show browser avatar** switches back to the interactive browser model. Viewers share one simulator and only approved gestures can be queued.
+The `webots` image runs the Webots R2025a simulator and its NAO V5 camera. When the live viewport is selected, sending a turn queues its approved clip in the simulator. **Read reply** coordinates the browser voice with supported clips. **Show browser avatar** switches to the interactive browser model. Viewers share one simulator, with one approved clip active at a time.
 
 ```sh
 docker build --platform linux/amd64 --build-arg EMORA_BUILD_TARGET=webots -t emora-webots .
 docker run --rm -p 127.0.0.1:7860:7860 emora-webots
 ```
 
-Open `http://localhost:7860` for the local test. A hosting provider supplies the public HTTPS URL after deployment.
+Open `http://localhost:7860` for the local test. The full image uses the platform's `PORT` environment variable when supplied and otherwise listens on 7860. The `/api/simulator/ready` probe returns HTTP 200 after the authenticated controller is online and the camera has produced a current frame.
+
+### Deploy full Webots on Render
+
+Use the **1c-2g** instance with **1 CPU and 2 GB RAM**. The full simulator and API used approximately 533 MiB of proportional process memory and 0.32 CPU cores in a local sample. The Render Free instance provides 512 MB and 0.1 CPU. The full Webots configuration uses paid Render hosting and deterministic dialogue.
+
+To keep an existing Render address, open that service in the [Render dashboard](https://dashboard.render.com/) and use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Branch | `develop/emora-studio` |
+| Runtime | Docker |
+| Dockerfile | `./Dockerfile` |
+| Instance Type | `1c-2g` |
+| Environment variable | `EMORA_BUILD_TARGET=webots` |
+| Environment variable | `PORT=10000` |
+| Health Check Path | `/api/simulator/ready` |
+
+Save the settings and rebuild from the latest commit. Render uses the environment values as Docker build arguments. [Render Docker build arguments](https://render.com/docs/docker#docker-build-arguments)
+
+To create a separate public service, select **New → Blueprint**, choose the same repo and branch, and set **Blueprint Path** to `render.webots.yaml`. Review the instance size and cost before creating the service. [Full Webots Blueprint](render.webots.yaml)
+
+When Render shows **Live**, open the service URL and check that **Robot viewport** shows the NAO V5 camera. Send **I passed my exam!** and look for the completed `JOY_01` job. Use **Check my setup** to check your microphone, audible browser speech and perceived gesture timing. Public runs use the temporary demo database.
 
 ### Managed hosting without a personal server
 
@@ -57,6 +79,6 @@ Open `http://localhost:7860` for the local test. A hosting provider supplies the
    ---
    ```
 3. In the Space's settings, add the variable `EMORA_BUILD_TARGET=webots`. The provider passes it to the Docker build.
-4. After the Space is **Running**, use its public link. Check that the viewport shows the live virtual NAO, send a demo prompt and select **Play in Webots**.
+4. After the Space is **Running**, use its public link. Check that the viewport shows the live virtual NAO and send a demo prompt to start its approved gesture.
 
 The Space uses the same temporary demo database. A public Space can share the workload among viewers and may sleep when idle. Keep study participant data in the approved research deployment.

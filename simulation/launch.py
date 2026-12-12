@@ -46,7 +46,7 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--virtual-display", action="store_true", help="Run the simulator on a Linux Xvfb display.")
     parser.add_argument("--serve", action="store_true", help="Serve the built Studio and Webots view on one port.")
-    parser.add_argument("--port", type=int, default=7860, help="HTTP port used with --serve.")
+    parser.add_argument("--port", type=int, help="HTTP port used with --serve. Defaults to PORT or 7860.")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     webots = args.webots or os.getenv("WEBOTS_EXECUTABLE") or shutil.which("webots")
@@ -59,7 +59,14 @@ def main():
     dist = root / "frontend/dist"
     if args.serve and not (dist / "index.html").is_file():
         parser.error("Build the Studio first with npm --prefix frontend run build.")
-    api_port = args.port if args.serve else 8765
+    api_port = 8765
+    if args.serve:
+        try:
+            api_port = args.port if args.port is not None else int(os.getenv("PORT", "7860"))
+        except ValueError:
+            parser.error("PORT must be an integer.")
+        if not 1 <= api_port <= 65535:
+            parser.error("The HTTP port must be between 1 and 65535.")
     api_url = f"http://127.0.0.1:{api_port}"
     frame_dir = tempfile.TemporaryDirectory(prefix="emora-webots-view-")
     world = root / "simulation/webots/worlds/emora_nao.wbt"
@@ -123,8 +130,13 @@ def main():
             ready(studio_url + "/api/health", children, 15)
         if args.virtual_display:
             start_display()
-        start("Webots", [str(webots), "--batch", "--mode=realtime", "--stdout", "--stderr", str(world)])
-        print(f"Studio: {studio_url} — wait for Virtual controller connected.", flush=True)
+        webots_args = [str(webots), "--batch", "--mode=realtime", "--stdout", "--stderr"]
+        if args.serve and args.virtual_display:
+            webots_args.extend(["--no-rendering", "--minimize"])
+        start("Webots", [*webots_args, str(world)])
+        if args.serve:
+            ready(api_url + "/api/simulator/ready", children, 60)
+        print(f"Studio: {studio_url}", flush=True)
         if not args.no_browser and not args.serve:
             webbrowser.open(studio_url)
         while all(child.poll() is None for _, child in children):

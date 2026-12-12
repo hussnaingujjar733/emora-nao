@@ -48,6 +48,7 @@ RUN python simulation/install_nao_assets.py /opt/webots \
     && chmod -R a+rX /app/simulation /opt/webots
 ENV WEBOTS_EXECUTABLE=/opt/webots/webots \
     QT_X11_NO_MITSHM=1 \
+    LP_NUM_THREADS=1 \
     ALSOFT_DRIVERS=null
 USER emora
 EXPOSE 7860

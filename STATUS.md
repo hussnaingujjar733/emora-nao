@@ -23,3 +23,7 @@ The Studio demo has a single-origin Docker deployment package and Render configu
 ## Interactive research workspace
 
 The main workspace puts the robot, conversation and condition controls together. Experiment Studio can run a cancellable reference comparison across A, B and C with the same prompts in independent sessions. Live Webots view queues an approved clip when a turn is sent, and reply playback coordinates supported clips with browser speech. The Render Free package uses the browser avatar. The Webots container runs the NAO simulation on a host sized for the simulator, and the optional model pilot requires authorization before any paid request.
+
+## Render deployment package for Webots
+
+The optional `render.webots.yaml` Blueprint defines a separate full simulator service for Render's 1 CPU / 2 GB instance. The container uses Render's port and exposes a readiness probe that requires a live controller and a current camera frame. The full service uses a paid Render instance. The separate `render.yaml` remains the Free browser avatar service. Both default to local dialogue with paid API requests disabled.
