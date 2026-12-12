@@ -87,12 +87,20 @@ def main():
                                           "1024x768x24", "-noreset", "-nolisten", "tcp"], pass_fds=(writer,))
             finally:
                 os.close(writer)
-            if not select.select([reader], [], [], 15)[0]:
-                raise RuntimeError("The virtual display did not start.")
-            number = os.read(reader, 16).decode().strip()
-            if not number.isdigit():
+            deadline = time.monotonic() + 15
+            report = b""
+            # Xvfb can write the display number and newline separately.
+            while not report.endswith(b"\n") and len(report) < 16:
+                timeout = max(0, deadline - time.monotonic())
+                if not select.select([reader], [], [], timeout)[0]:
+                    raise RuntimeError("The virtual display did not start.")
+                chunk = os.read(reader, 16 - len(report))
+                if not chunk:
+                    break
+                report += chunk
+            if not report.endswith(b"\n") or not report[:-1].isdigit():
                 raise RuntimeError("Xvfb did not provide a display number.")
-            settings["DISPLAY"] = f":{number}"
+            settings["DISPLAY"] = ":" + report[:-1].decode("ascii")
         finally:
             os.close(reader)
 
