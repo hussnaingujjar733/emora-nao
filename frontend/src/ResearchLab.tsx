@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const conditions = ['A', 'B', 'C'] as const;
 export type Condition = typeof conditions[number];
@@ -26,6 +26,14 @@ export function saveHistory(history: History) {
   }
 }
 
+export function rememberRun(history: History, scenario: string, condition: Condition, session: string): History {
+  const runs = history[scenario];
+  const earlier = runs?.[condition] ?? [];
+  return { ...history, [scenario]: {
+    ...runs, [condition]: [session, ...earlier.filter(id => id !== session)].slice(0, 25),
+  } };
+}
+
 type Run = {
   session_id: string;
   summary: { turns: number; mean_response_ms: number; repairs: number; clarifications: number; playback_runs: number };
@@ -43,13 +51,18 @@ type Run = {
   }>;
 };
 
-export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
+function comparisonUrl(a: string, b: string, c: string) {
+  return '/api/research/comparison?' + new URLSearchParams({ a, b, c });
+}
+
+export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onRun }: {
   pilot: Pilot | null;
   step: number;
   history: History;
   busy: boolean;
   onStart: (pilot: Pilot) => void;
   onPrompt: (text: string) => void;
+  onRun: (scenario: string, condition: Condition, session: string) => void;
 }) {
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selected, setSelected] = useState('');
@@ -57,6 +70,9 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
   const [report, setReport] = useState<{ path: string; runs: Record<Condition, Run> } | null>(null);
   const [selection, setSelection] = useState<Partial<Record<Condition, string>>>({});
   const [loading, setLoading] = useState(false);
+  const [reference, setReference] = useState('');
+  const [referenceResult, setReferenceResult] = useState('');
+  const runner = useRef<AbortController | null>(null);
   const scenario = scenarios.find(item => item.id === selected);
   const sessions = history[selected];
   function sessionFor(condition: Condition) {
@@ -67,7 +83,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
   const a = sessionFor('A');
   const b = sessionFor('B');
   const c = sessionFor('C');
-  const comparisonPath = a && b && c ? '/api/research/comparison?' + new URLSearchParams({ a, b, c }) : '';
+  const comparisonPath = a && b && c ? comparisonUrl(a, b, c) : '';
 
   useEffect(() => {
     const request = new AbortController();
@@ -80,15 +96,21 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
       .catch(() => { if (!request.signal.aborted) setError('Could not load scenarios.'); });
     return () => request.abort();
   }, []);
+  useEffect(() => () => runner.current?.abort(), []);
+
+  async function loadComparison(path: string, signal: AbortSignal) {
+    const response = await fetch(path, { signal });
+    if (!response.ok) throw new Error('The comparison could not be loaded.');
+    const { runs } = await response.json() as { runs: Record<Condition, Run> };
+    signal.throwIfAborted();
+    setReport({ path, runs });
+  }
 
   async function compare() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(comparisonPath, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error();
-      const data = await response.json() as { runs: Record<Condition, Run> };
-      setReport({ path: comparisonPath, runs: data.runs });
+      await loadComparison(comparisonPath, AbortSignal.timeout(10000));
     } catch {
       setError('The comparison could not be loaded. Check that all three runs are available.');
     } finally {
@@ -96,13 +118,61 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
     }
   }
 
+  async function runReference(current: Scenario) {
+    if (runner.current) return;
+    const controller = new AbortController();
+    runner.current = controller;
+    const completed: Record<Condition, string> = { A: '', B: '', C: '' };
+    setReferenceResult('');
+    setError('');
+    try {
+      for (const condition of conditions) {
+        let sessionId: string | undefined;
+        for (const [index, text] of current.turns.entries()) {
+          setReference(`Condition ${condition} · Prompt ${index + 1} of ${current.turns.length}`);
+          const response = await fetch('/api/interactions', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, condition, scenario_id: current.id, session_id: sessionId }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+          });
+          if (!response.ok) throw new Error('The scenario turn failed.');
+          const turn: { session_id: string } = await response.json();
+          controller.signal.throwIfAborted();
+          sessionId = turn.session_id;
+        }
+        if (!sessionId) throw new Error('The scenario has no prompts.');
+        completed[condition] = sessionId;
+        onRun(current.id, condition, sessionId);
+      }
+      setReference('Loading the comparison…');
+      setSelection(completed);
+      await loadComparison(comparisonUrl(completed.A, completed.B, completed.C),
+        AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+      setReferenceResult('Reference comparison complete');
+    } catch {
+      if (controller.signal.aborted) setReferenceResult('Reference comparison stopped');
+      else setError('The reference comparison stopped. Completed runs are available in the history.');
+    } finally {
+      runner.current = null;
+      setReference('');
+    }
+  }
+
   return <section className="panel research-lab" id="experiments" aria-labelledby="experiments-title">
     <div className="panel-header">
-      <div><h2 id="experiments-title">Experiment Studio</h2><p>Demo runs · Research rehearsal</p></div>
-      <select aria-label="Scenario" value={selected} disabled={!scenarios.length || busy || loading}
-        onChange={event => { setSelected(event.target.value); setSelection({}); setError(''); }}>
+      <div><h2 id="experiments-title">Experiment Studio</h2><p>Versioned scenarios and condition comparisons</p></div>
+      <select aria-label="Scenario" value={selected} disabled={!scenarios.length || busy || loading || Boolean(reference)}
+        onChange={event => { setSelected(event.target.value); setSelection({}); setError(''); setReferenceResult(''); }}>
         {scenarios.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
       </select>
+    </div>
+    <div className="reference-action">
+      <div><strong>Reference comparison</strong><p>Use the same prompts across A, B and C to measure response time, clarification and repair. Runs use text and deterministic responses.</p></div>
+      <div className="reference-buttons">
+        {reference ? <button className="secondary" type="button" onClick={() => runner.current?.abort()}>Stop reference run</button>
+          : <button className="send" type="button" disabled={!scenario || busy || loading} onClick={() => { if (scenario) void runReference(scenario); }}>Run all conditions</button>}
+        {(reference || referenceResult) && <span role="status">{reference || referenceResult}</span>}
+      </div>
     </div>
     <div className="pilot-options">
       {conditions.map(condition => <button key={condition} className="pilot-option"
@@ -129,7 +199,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt }: {
       })}
     </div>}
     <div className="comparison-actions">
-      <button className="secondary" disabled={!comparisonPath || loading} onClick={() => void compare()}>
+      <button className="secondary" disabled={!comparisonPath || loading || Boolean(reference)} onClick={() => void compare()}>
         {loading ? 'Loading…' : 'Compare A / B / C'}
       </button>
       {comparisonPath ? <><a href={comparisonPath + '&format=csv'}>Comparison CSV</a>

@@ -19,3 +19,7 @@ The versioned B/C software pilot completed both scenario orders in Webots throug
 The guided device check provides a short microphone phrase test, a browser speech check and a fixed Webots motion. It separates automatic event checks from user observations and exports a diagnostic report without audio or transcript. The diagnostic turn is excluded from experiment scenarios and comparisons.
 
 The Studio demo has a single-origin Docker deployment package and Render configuration. Public service creation requires a hosting account. The desktop launcher and optional Webots Docker image can serve the actual simulator camera inside the Studio. The browser-only image remains the default.
+
+## Interactive research workspace
+
+The main workspace puts the robot, conversation and condition controls together. Experiment Studio can run a cancellable reference comparison across A, B and C with the same prompts in independent sessions. Live Webots view queues an approved clip when a turn is sent, and reply playback coordinates supported clips with browser speech. The Render Free package uses the browser avatar. The Webots container runs the NAO simulation on a host sized for the simulator, and the optional model pilot requires authorization before any paid request.

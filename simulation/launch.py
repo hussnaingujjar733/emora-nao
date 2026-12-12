@@ -84,7 +84,7 @@ def main():
         try:
             try:
                 start("Virtual display", [xvfb, "-displayfd", str(writer), "-screen", "0",
-                                          "1024x768x24", "-nolisten", "tcp"], pass_fds=(writer,))
+                                          "1024x768x24", "-noreset", "-nolisten", "tcp"], pass_fds=(writer,))
             finally:
                 os.close(writer)
             if not select.select([reader], [], [], 15)[0]:

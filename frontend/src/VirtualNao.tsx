@@ -3,14 +3,7 @@ import { type WebotsPlayback } from './usePlayback';
 
 import { playWebots, type WebotsCue, type WebotsJob, type WebotsStatus } from './webots';
 
-export function VirtualNao({ turn, status, speechEnabled, synced, onSpeak, onStop }: {
-  turn?: WebotsCue;
-  status?: WebotsStatus;
-  speechEnabled: boolean;
-  synced: boolean;
-  onSpeak: (motion: WebotsPlayback) => void;
-  onStop: () => void;
-}) {
+export function useWebotsMotion() {
   const [job, setJob] = useState<WebotsJob>();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
@@ -53,6 +46,23 @@ export function VirtualNao({ turn, status, speechEnabled, synced, onSpeak, onSto
     };
   }
 
+  function play(cue: WebotsCue) {
+    void motion(cue)(null, () => {}, new AbortController().signal).catch(() => {});
+  }
+
+  return { job, running, error, motion, play };
+}
+
+export function VirtualNao({ turn, status, simulation, speechEnabled, synced, onSpeak, onStop }: {
+  turn?: WebotsCue;
+  status?: WebotsStatus;
+  simulation: ReturnType<typeof useWebotsMotion>;
+  speechEnabled: boolean;
+  synced: boolean;
+  onSpeak: (motion: WebotsPlayback) => void;
+  onStop: () => void;
+}) {
+  const { job, running, error, motion, play } = simulation;
   const supported = turn && status?.gesture_ids.includes(turn.gesture.id);
   const ready = Boolean(supported && status?.connected);
   return <section className="simulator-strip" aria-label="Webots NAO">
@@ -65,7 +75,7 @@ export function VirtualNao({ turn, status, speechEnabled, synced, onSpeak, onSto
       {synced ? 'Stop combined playback' : 'Speak and move in Webots'}
     </button>
     <button className="secondary" type="button" disabled={!ready || running || synced}
-      onClick={() => { if (turn) void motion(turn)(null, () => {}, new AbortController().signal).catch(() => {}); }}>
+      onClick={() => { if (turn) play(turn); }}>
       Play in Webots
     </button>
     {status?.connected && turn && !supported && <p>No Webots clip for this gesture.</p>}

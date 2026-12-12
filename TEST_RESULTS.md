@@ -82,3 +82,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Backend suite: 37 passed. TypeScript and the Vite production build passed. Chromium suite: 15 passed, including switching between the Webots frame and the browser avatar.
 - Built and ran the optional Webots Docker image. At a single HTTP origin, Chromium loaded 640 × 384 frames from the Webots R2025a camera, sent a demo turn, and completed its JOY_01 job through the simulated NAO controller. The same origin decoded and transcribed the prerecorded WebM fixture. The app reported the deterministic provider.
 - Public HTTPS hosting, user-device microphone and audible playback, and physical NAO remain unverified.
+
+## Interactive workspace and reference comparison
+
+- 37 backend tests and 17 Chromium tests passed. TypeScript and the production build passed. Chromium verified successful and cancelled reference runs, recovery, isolated conversations, separate A/B/C sessions, and approved automatic motion in the live viewport.
+- A separate Chromium run against the Docker-hosted Webots R2025a NAO sent an exam prompt and observed the simulator complete JOY_01 without a second click. The same browser completed an A/B/C comparison and the backend transcribed the prerecorded WebM fixture. The simulator used the existing allowlisted controller.
+- The device-check browser test submits the fixed WebM fixture to the recognizer while checking that MediaRecorder produced an upload. The independent audio test exercises the captured virtual microphone bytes through the recognizer. Hardware microphone behavior, audible speech and the public Render revision remain unverified from Cloud.

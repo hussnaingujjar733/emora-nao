@@ -69,11 +69,15 @@ For future deployment, serve the built frontend and reverse proxy `/api` over th
 
 Select a versioned scenario and start A, B or C. The first fixed prompt is loaded for you. Send it, then use **Load next prompt** and send each remaining prompt. Use **Read reply** after a turn if you want to measure speech alongside the visual gesture. Repeat with the same scenario in the other two conditions.
 
+Use **Run all conditions** for a text-only reference comparison. It sends the same versioned prompts to separate A, B and C sessions, saves each completed run and opens the comparison with CSV and JSON exports. **Stop reference run** interrupts the current request and keeps completed runs available. The open conversation stays separate from the reference run.
+
 Completed run IDs are kept in this browser (up to 25 per scenario and condition). The selected runs can be compared side-by-side, with a CSV summary or detailed JSON containing turn and playback timings. The server stores pseudonymous events in SQLite. Clearing browser storage removes the on-screen history index. These rehearsals always use the local demo dialogue and are intended for workflow testing.
 
 ## Simulated NAO
 
 The [Webots guide](simulation/README.md) contains the local launcher and a B/C acceptance checklist for the virtual NAO V5. Webots results are included in the exported session timeline.
+
+With the live Webots camera selected, sending a turn queues its approved clip in the simulator. **Read reply** coordinates the local voice and the supported Webots clip. Use **Show browser avatar** to select browser animation.
 
 ## Repeatable B/C software pilot
 
