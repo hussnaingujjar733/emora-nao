@@ -140,14 +140,12 @@ test('checks microphone, speech and Webots and downloads separately confirmed re
   await page.getByRole('button', { name: 'Check my setup' }).click();
   const dialog = page.getByRole('dialog', { name: 'Check my setup' });
   await expect(dialog.getByRole('button', { name: 'Finish recording' })).toBeVisible();
-  await page.waitForTimeout(2400);
-  await page.request.post(poll, { headers });
-  await expect(dialog.getByText('Phrase matched')).toBeVisible();
   let job: { id: string; gesture_id: string } | null = null;
   await expect.poll(async () => {
     job ??= await (await page.request.post(poll, { headers })).json();
     return job?.gesture_id;
-  }).toBe('JOY_01');
+  }, { timeout: 20000, intervals: [250] }).toBe('JOY_01');
+  await expect(dialog.getByText('Phrase matched')).toBeVisible();
   const route = '/api/simulator/controller/jobs/' + job!.id;
   expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
   expect((await page.request.post(route, {
@@ -193,4 +191,22 @@ test('allows speech testing when microphone permission is denied and Webots is o
   await expect(dialog.getByText('Browser reported speech completed')).toBeVisible();
   await expect(dialog.getByText(/Webots unavailable/)).toBeVisible();
   await expect(dialog.getByLabel('Did NAO move around the start of speech?')).toHaveCount(0);
+});
+
+test('shows a live Webots frame and lets the visitor switch to the browser avatar', async ({ page }) => {
+  await page.route('**/api/simulator/status', route =>
+    route.fulfill({ json: { enabled: true, connected: true, gesture_ids: ['JOY_01'], browser_view: true } }));
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384"><rect width="640" height="384" fill="#192130"/></svg>',
+  }));
+  await page.goto('/');
+  const viewport = page.getByRole('region', { name: 'Robot viewport' });
+  await expect(viewport.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
+  await viewport.getByRole('button', { name: 'Show browser avatar' }).click();
+  await expect(viewport.locator('canvas')).toBeVisible();
+  await page.unroute('**/api/simulator/frame.jpg');
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({ status: 503 }));
+  await viewport.getByRole('button', { name: 'Show live Webots' }).click();
+  await expect(viewport.getByText('Waiting for the Webots viewport…')).toBeVisible();
 });

@@ -18,4 +18,4 @@ The versioned B/C software pilot completed both scenario orders in Webots throug
 
 The guided device check provides a short microphone phrase test, a browser speech check and a fixed Webots motion. It separates automatic event checks from user observations and exports a diagnostic report without audio or transcript. The diagnostic turn is excluded from experiment scenarios and comparisons.
 
-The Studio demo has a single-origin Docker deployment package and Render configuration. Public service creation requires a hosting account. The separate Webots simulator remains available through the desktop launcher.
+The Studio demo has a single-origin Docker deployment package and Render configuration. Public service creation requires a hosting account. The desktop launcher and optional Webots Docker image can serve the actual simulator camera inside the Studio. The browser-only image remains the default.

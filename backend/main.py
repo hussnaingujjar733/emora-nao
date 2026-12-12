@@ -102,7 +102,9 @@ def create_app(
     histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
     store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
     app.include_router(research_router(store))
-    app.include_router(simulator_router(store, os.getenv("EMORA_SIMULATOR_TOKEN")))
+    view_dir = os.getenv("EMORA_SIMULATOR_VIEW_DIR")
+    app.include_router(simulator_router(store, os.getenv("EMORA_SIMULATOR_TOKEN"),
+                                      Path(view_dir) if view_dir else None))
     dialogue = dialogue or DemoProvider()
     robot = robot or MockRobot()
     locks = [asyncio.Lock() for _ in range(64)]

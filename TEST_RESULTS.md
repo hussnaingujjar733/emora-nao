@@ -76,3 +76,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Backend suite: 35 passed, including serving the built Studio and API from one origin. TypeScript and the Vite production build passed.
 - Built the Docker image using the Cloud proxy CA as a build-only secret. Started the image on an isolated loopback port, verified demo health, submitted the WebM fixture to the bundled FFmpeg/PocketSphinx endpoint, and loaded the 3D canvas and sent a turn in headless Chromium. The turn returned JOY_01.
 - The package was tested locally. A public HTTPS deployment and on-device microphone acceptance remain unverified.
+
+## Live Webots browser view
+
+- Backend suite: 37 passed. TypeScript and the Vite production build passed. Chromium suite: 15 passed, including switching between the Webots frame and the browser avatar.
+- Built and ran the optional Webots Docker image. At a single HTTP origin, Chromium loaded 640 × 384 frames from the Webots R2025a camera, sent a demo turn, and completed its JOY_01 job through the simulated NAO controller. The same origin decoded and transcribed the prerecorded WebM fixture. The app reported the deterministic provider.
+- Public HTTPS hosting, user-device microphone and audible playback, and physical NAO remain unverified.

@@ -1,3 +1,5 @@
+import { WebotsView } from './WebotsView';
+import { useWebotsStatus } from './webots';
 import { SetupCheck } from './SetupCheck';
 import { VirtualNao } from './VirtualNao';
 import { ResearchLab, loadHistory, saveHistory, type Pilot } from './ResearchLab';
@@ -36,6 +38,9 @@ function Studio() {
   const [condition, setCondition] = useState('C');
   const [metricsError, setMetricsError] = useState('');
   const [setupCheck, setSetupCheck] = useState(false);
+  const simulator = useWebotsStatus();
+  const [avatar, setAvatar] = useState(false);
+  const liveView = simulator?.browser_view && !avatar;
   const playback = usePlayback((sessionId, metric) => {
     void fetch('/api/sessions/' + sessionId + '/playback', {
       method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' },
@@ -164,10 +169,17 @@ function Studio() {
         onStart={startPilot} onPrompt={prompt => { setText(prompt); setRecognitionMs(null); input.current?.focus(); }} />
       <div className="workspace">
         <section className="panel robot" aria-labelledby="robot-heading">
-          <div className="panel-header"><div><h2 id="robot-heading">Robot viewport</h2><p>Generic humanoid · Browser simulation</p></div><span className="tag">MOCK ADAPTER</span></div>
-          <div className="scene"><Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span></div>
+          <div className="panel-header">
+            <div><h2 id="robot-heading">Robot viewport</h2><p>{liveView ? 'NAO V5 · Webots simulation' : 'Generic humanoid · Browser simulation'}</p></div>
+            {simulator?.browser_view ? <button className="secondary" type="button" onClick={() => setAvatar(!avatar)}>
+              {liveView ? 'Show browser avatar' : 'Show live Webots'}
+            </button> : <span className="tag">MOCK ADAPTER</span>}
+          </div>
+          <div className="scene">{liveView ? <WebotsView /> : <>
+            <Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span>
+          </>}</div>
           <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
-          <VirtualNao turn={latest} synced={playback.webotsActive}
+          <VirtualNao turn={latest} status={simulator} synced={playback.webotsActive}
             speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy}
             onSpeak={playReply} onStop={() => playback.cancel()} />
         </section>

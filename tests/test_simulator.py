@@ -35,3 +35,32 @@ def test_virtual_job_uses_recorded_turn_and_exports_controller_timing(tmp_path, 
         export = client.get(f"/api/sessions/{turn['session_id']}/research").json()
         assert export["playback"][0]["mode"] == "webots"
         assert export["playback"][0]["gesture_end_ms"] == 1440
+
+
+def test_webots_view_only_serves_fresh_complete_frames(tmp_path, monkeypatch):
+    import os
+    from time import time
+
+    monkeypatch.setenv("EMORA_SIMULATOR_VIEW_DIR", str(tmp_path))
+    path = tmp_path / "latest.jpg"
+    with TestClient(create_app(tmp_path / "view.sqlite3")) as client:
+        assert client.get("/api/simulator/status").json()["browser_view"]
+        assert client.get("/api/simulator/frame.jpg").status_code == 503
+        path.write_bytes(b"\xff\xd8partial")
+        assert client.get("/api/simulator/frame.jpg").status_code == 503
+        frame = b"\xff\xd8image\xff\xd9"
+        path.write_bytes(frame)
+        response = client.get("/api/simulator/frame.jpg")
+        assert response.content == frame
+        assert response.headers["content-type"] == "image/jpeg"
+        assert response.headers["cache-control"] == "no-store"
+        old = time() - 10
+        os.utime(path, (old, old))
+        assert client.get("/api/simulator/frame.jpg").status_code == 503
+
+
+def test_webots_view_disabled_without_opt_in(tmp_path, monkeypatch):
+    monkeypatch.delenv("EMORA_SIMULATOR_VIEW_DIR", raising=False)
+    with TestClient(create_app(tmp_path / "demo.sqlite3")) as client:
+        assert not client.get("/api/simulator/status").json()["browser_view"]
+        assert client.get("/api/simulator/frame.jpg").status_code == 404

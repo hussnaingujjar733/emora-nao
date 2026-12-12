@@ -28,6 +28,35 @@ Open `http://localhost:3000` on that computer. The localhost origin supports bro
 
 ## Webots and alternate hosting
 
-Use the [local simulator launcher](simulation/README.md) to watch and control the actual simulated NAO. A browser link for that Webots view requires a separate simulator runtime and its own streaming route. The container runs the browser robot and demo API.
+Use the [local simulator launcher](simulation/README.md) to watch and control the actual simulated NAO. The default image runs the browser robot and demo API. The optional Webots image below adds the actual simulation and its camera view.
 
 GitHub Pages can serve a static site. The Python API and transcription service require a runtime host. A private Codespaces forwarded port remains useful for development testing.
+
+## Full Studio and Webots at one address
+
+The `webots` image runs the actual R2025a simulator and its fixed NAO camera. Studio shows that camera inside **Robot viewport** and keeps the existing **Play in Webots** and **Speak and move in Webots** controls. **Show browser avatar** switches back to the interactive browser model. Viewers share one simulator and only approved gestures can be queued.
+
+```sh
+docker build --platform linux/amd64 --build-arg EMORA_BUILD_TARGET=webots -t emora-webots .
+docker run --rm -p 127.0.0.1:7860:7860 emora-webots
+```
+
+Open `http://localhost:7860` for the local test. A hosting provider supplies the public HTTPS URL after deployment.
+
+### Managed hosting without a personal server
+
+[Hugging Face Docker Spaces](https://huggingface.co/docs/hub/spaces-sdks-docker) is an alternative to Render. A public Docker Space runs the image on its managed compute.
+
+1. Create a public **Docker** Space in your Hugging Face account.
+2. Copy the files from the `develop/emora-studio` branch into the Space repository. Put this metadata block at the very top of the Space repository's README.
+   ```yaml
+   ---
+   title: EMORA NAO Live Demo
+   sdk: docker
+   app_port: 7860
+   ---
+   ```
+3. In the Space's settings, add the variable `EMORA_BUILD_TARGET=webots`. The provider passes it to the Docker build.
+4. After the Space is **Running**, use its public link. Check that the viewport shows the live virtual NAO, send a demo prompt and select **Play in Webots**.
+
+The Space uses the same temporary demo database. A public Space can share the workload among viewers and may sleep when idle. Keep study participant data in the approved research deployment.

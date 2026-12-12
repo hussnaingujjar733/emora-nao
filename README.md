@@ -87,4 +87,4 @@ The check shows browser speech events and Webots acknowledgements separately fro
 
 ## Host the public demo
 
-Use the Docker image to serve the built Studio and API from one origin. The [hosting guide](HOSTING.md) covers the test container, Render settings and the separate Webots runtime.
+Use the Docker image to serve the built Studio and API from one origin. The [hosting guide](HOSTING.md) covers the test container, Render settings and a full Webots deployment option for Hugging Face Docker Spaces.

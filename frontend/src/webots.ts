@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
+
 export type WebotsCue = { session_id: string; interaction_id: string; gesture: { id: string } };
-export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[] };
+export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[]; browser_view?: boolean };
 export type WebotsJob = {
   id: string;
   state: 'queued' | 'claimed' | 'started' | 'completed' | 'error';
@@ -10,6 +12,25 @@ export async function fetchWebotsStatus(signal: AbortSignal): Promise<WebotsStat
   const response = await fetch('/api/simulator/status', { signal });
   if (!response.ok) throw new Error('Could not check the Webots connection.');
   return response.json();
+}
+
+export function useWebotsStatus() {
+  const [status, setStatus] = useState<WebotsStatus>();
+  useEffect(() => {
+    const abort = new AbortController();
+    async function refresh() {
+      try {
+        const result = await fetchWebotsStatus(abort.signal);
+        if (!abort.signal.aborted) setStatus(result);
+      } catch {
+        if (!abort.signal.aborted) setStatus(undefined);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 2000);
+    return () => { abort.abort(); window.clearInterval(timer); };
+  }, []);
+  return status;
 }
 
 export async function playWebots(

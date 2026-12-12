@@ -1,35 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { type WebotsPlayback } from './usePlayback';
 
-import { fetchWebotsStatus, playWebots, type WebotsCue, type WebotsJob, type WebotsStatus } from './webots';
+import { playWebots, type WebotsCue, type WebotsJob, type WebotsStatus } from './webots';
 
-export function VirtualNao({ turn, speechEnabled, synced, onSpeak, onStop }: {
+export function VirtualNao({ turn, status, speechEnabled, synced, onSpeak, onStop }: {
   turn?: WebotsCue;
+  status?: WebotsStatus;
   speechEnabled: boolean;
   synced: boolean;
   onSpeak: (motion: WebotsPlayback) => void;
   onStop: () => void;
 }) {
-  const [status, setStatus] = useState<WebotsStatus>();
   const [job, setJob] = useState<WebotsJob>();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    const abort = new AbortController();
-    async function refresh() {
-      try {
-        const result = await fetchWebotsStatus(abort.signal);
-        if (!abort.signal.aborted) setStatus(result);
-      } catch {
-        if (!abort.signal.aborted) setStatus(undefined);
-      }
-    }
-    void refresh();
-    const timer = window.setInterval(refresh, 2000);
-    return () => { abort.abort(); active.current?.abort(); window.clearInterval(timer); };
-  }, []);
+  useEffect(() => () => active.current?.abort(), []);
 
   function motion(cue: WebotsCue): WebotsPlayback {
     return async (speechRun, report, stop) => {

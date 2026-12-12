@@ -6,8 +6,8 @@ WorldInfo {
   basicTimeStep 32
 }
 Viewpoint {
-  orientation 0.5773503 0.5773503 0.5773503 2.0943951
-  position 1.65 0 0.32
+  orientation 0.110049 0.047986 -0.992767 2.324507
+  position 1.096 1.220 0.650
 }
 Background {
   skyColor [ 0.10 0.15 0.2 ]
@@ -37,4 +37,20 @@ Solid {
 Nao {
   controller "emora_nao"
   version "V5 (red)"
+}
+
+Robot {
+  translation 1.096 1.220 0.650
+  rotation 0.110049 0.047986 -0.992767 2.324507
+  name "Studio observer"
+  controller "emora_view"
+  children [
+    Camera {
+      name "StudioView"
+      width 640
+      height 384
+      fieldOfView 0.66
+      near 0.05
+    }
+  ]
 }

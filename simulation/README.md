@@ -35,7 +35,7 @@ First, use **Check my setup** to run the microphone, speech and Webots device ch
 5. Export the session. The browser's `speech_webots` row records speech and observed gesture events using the browser clock. The controller's `webots` row records the time from queuing to controller acknowledgement and the gesture duration in simulated milliseconds. Its `speech_run_id` identifies the browser row. Polling, network delays and audio device latency affect perceived timing.
 6. For microphone and audible playback, follow [BROWSER_ACCEPTANCE.md](../BROWSER_ACCEPTANCE.md). **Play in Webots** runs motion only. Stopping combined playback stops the browser audio and monitoring. A gesture already queued may complete its short return-to-rest clip.
 
-Codespaces can still run the browser-only demo. Use the local launcher for the desktop Webots window.
+The local launcher also serves the fixed Webots camera in Studio. See [the hosting guide](../HOSTING.md) to run the full Studio and simulator from one managed URL.
 
 ## Automated simulator check
 
