@@ -31,3 +31,7 @@ The optional `render.webots.yaml` Blueprint defines a separate full simulator se
 ## Local generative dialogue
 
 An opt-in Qwen3 CPU setup serves B and C through a loopback-only llama.cpp connection. It shares the existing structured reply and gesture policies, retains bounded session context, logs token usage, and falls back to deterministic dialogue if generation fails. The dashboard identifies local inference and reports model timing. The Docker target `webots-local-model` packages the model, simulator and Studio together. The original Render profiles continue to use deterministic dialogue by default.
+
+## Hands-free voice
+
+Conversation sessions can use silence to finish a voice turn, submit the transcript and speak the reply with the approved gesture. The microphone releases during inference and playback, then reopens after playback. Stop, tab visibility, input errors and playback failures end the automatic loop. The combined profile was exercised in Chromium with prerecorded audio and instrumented speech events. Launching the user's Codespace requires their GitHub account because the current GitHub integration returned HTTP 403 for Codespaces access.
