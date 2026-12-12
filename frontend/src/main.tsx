@@ -15,16 +15,28 @@ type Turn = {
   session_id: string;
   reply: string;
   provider: string;
+  model: string | null;
   interpretation: { emotion: string; uncertain: boolean; correction: boolean; clarification: string | null };
   previous_emotion: string | null;
   robot_expression: string;
   gesture: { id: string; duration_ms: number };
   robot_event: { status: string };
-  metrics: { response_ms: number; dialogue_ms: number; transcription_ms: number | null; clarification: boolean; repair: boolean };
+  metrics: { response_ms: number; dialogue_ms: number; transcription_ms: number | null; clarification: boolean; repair: boolean;
+    usage: { input_tokens: number; output_tokens: number; estimated_cost_usd: number | null } | null };
 };
 type Message = { text: string; turn: Turn };
 type Health = 'checking' | 'online' | 'offline';
 const examples = ['I passed my exam!', 'I failed my exam.', "Actually, I’m relieved!"];
+const modes: Record<string, { label: string; caption: string }> = {
+  openai: { label: 'OPENAI ENABLED', caption: 'OpenAI provider' },
+  local_model: { label: 'LOCAL MODEL ENABLED', caption: 'Local language model' },
+  deterministic_demo: { label: 'DETERMINISTIC DEMO', caption: 'Demo provider' },
+};
+const replyLabels: Record<string, string> = {
+  openai: 'OPENAI', openai_policy_override: 'OPENAI · LOCAL POLICY',
+  local_model: 'LOCAL MODEL', local_model_policy_override: 'LOCAL MODEL · ADAPTATION POLICY',
+  scripted: 'SCRIPTED', deterministic_fallback: 'DEMO FALLBACK', deterministic_demo: 'DEMO',
+};
 
 function Studio() {
   const [health, setHealth] = useState<Health>('checking');
@@ -134,7 +146,7 @@ function Studio() {
           ...(pilot ? { scenario_id: pilot.scenario.id } : {}),
           ...(session.current ? { session_id: session.current } : {}),
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(provider === 'local_model' ? 22000 : 12000),
       });
       if (!response.ok) throw new Error('The studio could not process this message. Try again.');
       const turn: Turn = await response.json();
@@ -167,9 +179,10 @@ function Studio() {
   }
 
   const metrics = latest?.metrics;
+  const mode = modes[provider] ?? modes.deterministic_demo;
   return <div className="studio">
     <header className="top"><div className="brand"><span className="logo" aria-hidden="true">◈</span> EMORA<span className="accent">·</span>NAO <span className="version">2.0</span></div>
-      <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{provider === 'openai' ? 'OPENAI ENABLED' : 'DETERMINISTIC DEMO'}</span></div>
+      <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{mode.label}</span></div>
     </header>
     <main>
       <div className="intro setup-entry"><div><h1>Research Studio</h1><p>Human–robot interaction, emotional adaptation and conversational repair.</p></div>
@@ -198,7 +211,7 @@ function Studio() {
             onSpeak={playReply} onStop={() => playback.cancel()} />}
         </section>
         <section className="panel conversation" aria-labelledby="conversation-heading">
-          <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>{provider === 'openai' ? 'Text interaction · OpenAI provider' : 'Text interaction · Demo provider'}</p></div>
+          <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
             <div className="audio-controls">
               {voices.length > 1 && <select aria-label="Playback voice" value={voiceId} onChange={event => setVoiceId(event.target.value)}>
                 <option value="">Default local voice</option>
@@ -222,9 +235,7 @@ function Studio() {
             {messages.length === 0 && <div className="empty"><span aria-hidden="true">✦</span><h3>Start a conversation</h3><p>Send a message or try an example below.</p></div>}
             {messages.map(({ text, turn }) => <div className="exchange" key={turn.interaction_id}>
               <div className="user-message">{text}</div>
-              <div className="reply"><small>EMORA · {turn.provider === 'openai' ? 'OPENAI'
-              : turn.provider === 'openai_policy_override' ? 'OPENAI · LOCAL POLICY'
-              : turn.provider === 'scripted' ? 'SCRIPTED' : turn.provider === 'deterministic_fallback' ? 'DEMO FALLBACK' : 'DEMO'}</small><p>{turn.reply}</p></div>
+              <div className="reply"><small>EMORA · {replyLabels[turn.provider] ?? turn.provider}</small><p>{turn.reply}</p></div>
             </div>)}
           </div>
           <div className="compose">
@@ -263,6 +274,10 @@ function Studio() {
         </dl>
         <div className="media-metrics">
           <div><h3>Voice transcription</h3><p>{(recognitionMs ?? metrics?.transcription_ms) == null ? 'No recording transcribed' : (recognitionMs ?? metrics?.transcription_ms)?.toFixed(1) + ' ms · offline recognition'}</p></div>
+          {latest?.model && <div><h3>Dialogue model</h3><p>{latest.model} · {metrics?.dialogue_ms.toFixed(1)} ms</p>
+            {metrics?.usage && <p>{metrics.usage.input_tokens} input tokens · {metrics.usage.output_tokens} output tokens</p>}
+            {latest.provider === 'deterministic_fallback' && <p>Deterministic fallback used</p>}
+          </div>}
           <div><h3>Playback timeline</h3>
             <p role="status" aria-label="Speech status">{playback.status}{playback.status === 'error' ? ' · reply available as text' : ''}</p>
             <p role="status">{metricsError}</p><ol aria-label="Playback events">{playback.trace.map((event, index) => <li key={index}><time>{event.ms} ms</time> {event.label}</li>)}</ol>

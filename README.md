@@ -47,6 +47,21 @@ The default mode makes no paid calls. Select a session condition before sending 
 
 Explicitly authorize any paid requests before setting `EMORA_ENABLE_PAID_API=1`. Set `EMORA_OPENAI_MODEL` to `gpt-4.1-mini-2025-04-14` or `gpt-4o-mini-2024-07-18` and inject `OPENAI_API_KEY` securely. These identifiers appear in OpenAI's published SDK model catalog. Availability for the account and Responses API behavior still require a separately authorized live check. Optional `EMORA_INPUT_USD_PER_MILLION` and `EMORA_OUTPUT_USD_PER_MILLION` supply unit prices for estimates. Each model turn uses one bounded request, without automatic retries. Keep this mode on a trusted instance because public abuse controls and a hard monetary quota are pending.
 
+### Real model inference without paid API calls
+
+Run the optional `webots-local-model` Docker target on a Linux x86-64 Docker machine or in a personal Codespace with sufficient available quota. It runs Qwen3 0.6B CPU inference, the Webots NAO V5 and Studio in one container. The model endpoint binds only to loopback. The build downloads about 0.5 GB of pinned weights and runner files in addition to the Webots image. Use at least two CPU cores for interactive testing.
+
+```sh
+docker build --platform linux/amd64 --build-arg EMORA_BUILD_TARGET=webots-local-model -t emora-nao-local .
+docker run --rm -p 7860:7860 emora-nao-local
+```
+
+Open `http://localhost:7860`. In Codespaces, open the forwarded 7860 address. Look for **LOCAL MODEL ENABLED**, then start a conversation in condition B or C. The same model receives neutral instructions in B and provisional-affect instructions in C. The existing clarification, correction and approved-gesture policies still apply. The model card in session metrics shows the model identifier, timing and token counts. The reference comparison continues to use fixed deterministic replies so runs can be compared reliably.
+
+For a native Linux Webots installation, run `python simulation/install_local_model.py` once. The installer will print the two paths to pass to `python simulation/launch.py --local-model MODEL_PATH --llama-server RUNNER_PATH`. An existing `llama-server` listening on loopback can also be used by setting `EMORA_LOCAL_MODEL_PORT` and `EMORA_LOCAL_MODEL_ID` to its port and model alias. The adapter verifies the alias and validates each structured response. Failed inference falls back to local rules.
+
+The local model is a small research pilot. Compare its outputs and latency on representative prompts before using them as thesis evidence. The lightweight Render Free image retains its deterministic provider.
+
 ## Tests
 
 ```sh

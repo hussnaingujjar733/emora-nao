@@ -18,3 +18,5 @@ The B/C rehearsal profile fixes prompt text, scenario order and expected gesture
 The in-browser reference comparison now runs all three conditions and exports their results without affecting the active conversation. Validate the full simulated NAO workflow from a user-facing HTTPS session, including spoken reply timing and gesture perception, before treating it as study evidence.
 
 The optional Render Webots deployment profile includes a simulator readiness probe. Publish it on an authorized full-simulator instance and confirm the camera, gesture acknowledgements and setup checklist over its public HTTPS origin.
+
+Use the optional pinned local model profile for a no-paid-API B/C pilot on a computer or Codespace with sufficient resources. Compare repeat runs under the same model, prompts and timing protocol before drawing conclusions about emotional appropriateness or response quality.

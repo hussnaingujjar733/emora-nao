@@ -55,4 +55,12 @@ EXPOSE 7860
 CMD ["python", "simulation/launch.py", "--serve", "--virtual-display"]
 
 
+FROM webots AS webots-local-model
+USER root
+RUN python simulation/install_local_model.py --directory /opt/emora-local-model \
+    && chmod -R a+rX /opt/emora-local-model
+USER emora
+CMD ["python", "simulation/launch.py", "--serve", "--virtual-display", "--local-model", "/opt/emora-local-model/qwen3-0.6b-q4_k_m.gguf", "--llama-server", "/opt/emora-local-model/llama-b13171/llama-server"]
+
+
 FROM ${EMORA_BUILD_TARGET} AS demo

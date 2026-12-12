@@ -27,3 +27,7 @@ The main workspace puts the robot, conversation and condition controls together.
 ## Render deployment package for Webots
 
 The optional `render.webots.yaml` Blueprint defines a separate full simulator service for Render's 1 CPU / 2 GB instance. The container uses Render's port and exposes a readiness probe that requires a live controller and a current camera frame. The full service uses a paid Render instance. The separate `render.yaml` remains the Free browser avatar service. Both default to local dialogue with paid API requests disabled.
+
+## Local generative dialogue
+
+An opt-in Qwen3 CPU setup serves B and C through a loopback-only llama.cpp connection. It shares the existing structured reply and gesture policies, retains bounded session context, logs token usage, and falls back to deterministic dialogue if generation fails. The dashboard identifies local inference and reports model timing. The Docker target `webots-local-model` packages the model, simulator and Studio together. The original Render profiles continue to use deterministic dialogue by default.
