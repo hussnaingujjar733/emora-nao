@@ -1,11 +1,13 @@
+import os
 import time
 from collections import OrderedDict
 from hmac import compare_digest
+from pathlib import Path
 from threading import Lock
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .store import EventStore
@@ -25,7 +27,7 @@ class SimulatorEvent(BaseModel):
     simulated_ms: int = Field(default=0, ge=0, le=120000)
 
 
-def simulator_router(store: EventStore, token: str | None) -> APIRouter:
+def simulator_router(store: EventStore, token: str | None, frame_dir: Path | None = None) -> APIRouter:
     router = APIRouter(prefix="/api/simulator")
     lock = Lock()
     jobs: OrderedDict[UUID, dict] = OrderedDict()
@@ -54,19 +56,51 @@ def simulator_router(store: EventStore, token: str | None) -> APIRouter:
         if active is not None and time.monotonic() - jobs[active]["changed_at"] > 15:
             finish(jobs[active], "error", 0)
 
+    def controller_connected():
+        return last_poll is not None and time.monotonic() - last_poll < 5
+
     @router.get("/status")
     def status():
         with lock:
             expire()
-            return {"enabled": bool(token), "connected": last_poll is not None
-                    and time.monotonic() - last_poll < 5, "gesture_ids": sorted(WEBOTS_GESTURES)}
+            return {"enabled": bool(token), "connected": controller_connected(),
+                    "gesture_ids": sorted(WEBOTS_GESTURES),
+                    "browser_view": frame_dir is not None}
+
+    def read_frame():
+        if frame_dir is None:
+            raise HTTPException(404, "Webots browser view is disabled.")
+        try:
+            with (frame_dir / "latest.jpg").open("rb") as source:
+                if time.time() - os.fstat(source.fileno()).st_mtime > 5:
+                    raise HTTPException(503, "Waiting for a fresh Webots frame.")
+                data = source.read(2 * 1024 * 1024 + 1)
+        except OSError:
+            raise HTTPException(503, "Waiting for a Webots frame.") from None
+        if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9") or len(data) > 2 * 1024 * 1024:
+            raise HTTPException(503, "Waiting for a complete Webots frame.")
+        return data
+
+    @router.get("/ready")
+    def ready():
+        if not token or frame_dir is None:
+            raise HTTPException(503, "Hosted Webots is disabled.")
+        with lock:
+            if not controller_connected():
+                raise HTTPException(503, "Waiting for the Webots controller.")
+        read_frame()
+        return {"status": "ready", "simulator": "webots"}
+
+    @router.get("/frame.jpg")
+    def frame():
+        return Response(read_frame(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @router.post("/sessions/{session_id}/interactions/{interaction_id}", status_code=201)
     def queue(session_id: UUID, interaction_id: UUID, playback: QueuePlayback | None = None):
         nonlocal active
         with lock:
             expire()
-            if not token or last_poll is None or time.monotonic() - last_poll >= 5:
+            if not token or not controller_connected():
                 raise HTTPException(503, "Start the Webots controller first.")
             if active is not None:
                 raise HTTPException(409, "The simulator is already running a gesture.")

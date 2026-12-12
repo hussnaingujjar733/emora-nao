@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test('shows demo dialogue, expression, mock execution and correction', async ({ page }) => {
   await page.goto('/');
@@ -53,6 +54,51 @@ test('runs a versioned scenario in A/B/C and restores its comparison after reloa
   const response = await page.request.get(csv!);
   expect(response.ok()).toBeTruthy();
   expect(await response.text()).toContain('demo,exam-repair-v1,C,');
+});
+
+test('runs a reference comparison without changing the open conversation', async ({ page }) => {
+  await page.goto('/');
+  const conversation = page.getByRole('log', { name: 'Conversation transcript' });
+  await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(conversation.getByText(/wonderful news/)).toBeVisible();
+  const lab = page.getByRole('region', { name: 'Experiment Studio' });
+  await lab.getByRole('button', { name: 'Run all conditions' }).click();
+  await expect(lab.getByRole('status')).toHaveText('Reference comparison complete');
+  await expect(lab.getByRole('heading', { name: 'C · Adaptive' })).toBeVisible();
+  await expect(conversation.getByText(/wonderful news/)).toHaveCount(1);
+  await expect(conversation.getByText('Actually, I’m relieved!', { exact: true })).toHaveCount(0);
+  const url = await lab.getByRole('link', { name: 'Comparison JSON' }).getAttribute('href');
+  const report = await (await page.request.get(url!)).json();
+  expect(report.mode).toBe('demo');
+  expect(Object.values(report.runs).map(run => (run as { summary: { turns: number } }).summary.turns)).toEqual([3, 3, 3]);
+  expect(report.runs.C.summary.repairs).toBeGreaterThan(report.runs.B.summary.repairs);
+  expect(report.runs.A.session_id).not.toBe(report.runs.C.session_id);
+});
+
+test('stops a reference comparison and can start a fresh run', async ({ page }) => {
+  await page.goto('/');
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const endpoint = '**/api/interactions';
+  await page.route(endpoint, async route => {
+    await pending;
+    await route.abort().catch(() => {});
+  });
+  const lab = page.getByRole('region', { name: 'Experiment Studio' });
+  const request = page.waitForRequest(endpoint);
+  try {
+    await lab.getByRole('button', { name: 'Run all conditions' }).click();
+    await request;
+    await lab.getByRole('button', { name: 'Stop reference run' }).click();
+    await expect(lab.getByRole('status')).toHaveText('Reference comparison stopped');
+    await expect(lab.getByRole('link', { name: 'Comparison JSON' })).toHaveCount(0);
+  } finally {
+    release();
+    await page.unroute(endpoint);
+  }
+  await lab.getByRole('button', { name: 'Run all conditions' }).click();
+  await expect(lab.getByRole('status')).toHaveText('Reference comparison complete');
 });
 
 test('plays a recorded turn in Webots through the controller API', async ({ page }) => {
@@ -124,4 +170,111 @@ test('queues Webots on speech start and exports correlated timing', async ({ pag
     expect(browser.gesture_start_ms).toBeGreaterThanOrEqual(browser.speech_start_ms);
     return true;
   }).toBe(true);
+});
+
+test('checks microphone, speech and Webots and downloads separately confirmed results', async ({ context, page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only' };
+  const poll = '/api/simulator/controller/next';
+  await context.grantPermissions(['microphone']);
+  const clip = await readFile(new URL('../../tests/fixtures/exam.webm', import.meta.url));
+  await page.route('**/api/transcriptions', async route => {
+    expect(route.request().postDataBuffer()?.length).toBeGreaterThan(0);
+    // Keep this diagnostic test independent of virtual microphone timing. The audio suite checks capture and decoding together.
+    const response = await page.request.post('/api/transcriptions', {
+      headers: { 'Content-Type': 'audio/webm' }, data: clip,
+    });
+    await route.fulfill({ response });
+  });
+  await page.addInitScript(() => {
+    speechSynthesis.speak = utterance => {
+      setTimeout(() => utterance.dispatchEvent(new Event('start')), 30);
+      setTimeout(() => utterance.dispatchEvent(new Event('end')), 300);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Check my setup' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Check my setup' });
+  await expect(dialog.getByRole('button', { name: 'Finish recording' })).toBeVisible();
+  let job: { id: string; gesture_id: string } | null = null;
+  await expect.poll(async () => {
+    job ??= await (await page.request.post(poll, { headers })).json();
+    return job?.gesture_id;
+  }, { timeout: 20000, intervals: [250] }).toBe('JOY_01');
+  await expect(dialog.getByText('Phrase matched')).toBeVisible();
+  const route = '/api/simulator/controller/jobs/' + job!.id;
+  expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
+  expect((await page.request.post(route, {
+    headers, data: { state: 'completed', simulated_ms: 1440 },
+  })).status()).toBe(204);
+  await expect(dialog.getByText('Browser reported speech completed')).toBeVisible();
+  await expect(dialog.getByText(/Simulator reported motion completed/)).toBeVisible();
+  const confirmation = dialog.getByLabel('Did you hear the reply?');
+  await expect(confirmation).toHaveValue('');
+  await confirmation.selectOption('no');
+  await dialog.getByLabel('Did NAO move around the start of speech?').selectOption('yes');
+  const waiting = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download setup report' }).click();
+  const download = await waiting;
+  expect(download.suggestedFilename()).toBe('emora-setup-check.json');
+  const stream = await download.createReadStream();
+  let contents = '';
+  for await (const chunk of stream) contents += chunk.toString();
+  const report = JSON.parse(contents);
+  expect(report.transcription).toBe('matched');
+  expect(report.audible_speech_confirmed).toBe(false);
+  expect(report.perceived_synchronization_confirmed).toBe(true);
+  expect(report).not.toHaveProperty('transcript');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('log', { name: 'Conversation transcript' })).not.toContainText('I passed my exam!');
+});
+
+test('allows speech testing when microphone permission is denied and Webots is offline', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+    speechSynthesis.speak = utterance => {
+      setTimeout(() => utterance.dispatchEvent(new Event('start')), 30);
+      setTimeout(() => utterance.dispatchEvent(new Event('end')), 300);
+    };
+  });
+  await page.route('**/api/simulator/status', route =>
+    route.fulfill({ json: { enabled: false, connected: false, gesture_ids: [] } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Check my setup' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Check my setup' });
+  await expect(dialog.getByRole('alert')).toContainText('Microphone permission was denied');
+  await dialog.getByRole('button', { name: 'Continue with playback' }).click();
+  await expect(dialog.getByText('Browser reported speech completed')).toBeVisible();
+  await expect(dialog.getByText(/Webots unavailable/)).toBeVisible();
+  await expect(dialog.getByLabel('Did NAO move around the start of speech?')).toHaveCount(0);
+});
+
+test('shows a live Webots frame and lets the visitor switch to the browser avatar', async ({ page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only' };
+  const next = '/api/simulator/controller/next';
+  await page.route('**/api/simulator/status', route =>
+    route.fulfill({ json: { enabled: true, connected: true, gesture_ids: ['JOY_01'], browser_view: true } }));
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384"><rect width="640" height="384" fill="#192130"/></svg>',
+  }));
+  await page.goto('/');
+  const viewport = page.getByRole('region', { name: 'Robot viewport' });
+  await expect(viewport.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
+  await page.request.post(next, { headers });
+  await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const playback = page.getByRole('status', { name: 'Webots playback' });
+  await expect(playback).toContainText('queued');
+  const job = await (await page.request.post(next, { headers })).json();
+  expect(job.gesture_id).toBe('JOY_01');
+  const route = '/api/simulator/controller/jobs/' + job.id;
+  expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
+  expect((await page.request.post(route, { headers, data: { state: 'completed', simulated_ms: 1440 } })).status()).toBe(204);
+  await expect(playback).toContainText('completed');
+  await viewport.getByRole('button', { name: 'Show browser avatar' }).click();
+  await expect(viewport.locator('canvas')).toBeVisible();
+  await page.unroute('**/api/simulator/frame.jpg');
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({ status: 503 }));
+  await viewport.getByRole('button', { name: 'Show live Webots' }).click();
+  await expect(viewport.getByText('Waiting for the Webots viewport…')).toBeVisible();
 });

@@ -69,12 +69,26 @@ For future deployment, serve the built frontend and reverse proxy `/api` over th
 
 Select a versioned scenario and start A, B or C. The first fixed prompt is loaded for you. Send it, then use **Load next prompt** and send each remaining prompt. Use **Read reply** after a turn if you want to measure speech alongside the visual gesture. Repeat with the same scenario in the other two conditions.
 
+Use **Run all conditions** for a text-only reference comparison. It sends the same versioned prompts to separate A, B and C sessions, saves each completed run and opens the comparison with CSV and JSON exports. **Stop reference run** interrupts the current request and keeps completed runs available. The open conversation stays separate from the reference run.
+
 Completed run IDs are kept in this browser (up to 25 per scenario and condition). The selected runs can be compared side-by-side, with a CSV summary or detailed JSON containing turn and playback timings. The server stores pseudonymous events in SQLite. Clearing browser storage removes the on-screen history index. These rehearsals always use the local demo dialogue and are intended for workflow testing.
 
 ## Simulated NAO
 
 The [Webots guide](simulation/README.md) contains the local launcher and a B/C acceptance checklist for the virtual NAO V5. Webots results are included in the exported session timeline.
 
+With the live Webots camera selected, sending a turn queues its approved clip in the simulator. **Read reply** coordinates the local voice and the supported Webots clip. Use **Show browser avatar** to select browser animation.
+
 ## Repeatable B/C software pilot
 
 With the local Webots launcher running, execute `npm --prefix frontend run pilot`. The runner checks the registered text against the versioned profile, runs both scenarios in both B/C orders and saves a Markdown report plus detailed JSON. Set `CHROMIUM_PATH` to an installed Chromium executable or install the Playwright browser first. See the [pilot runbook](thesis/PILOT_RUNBOOK.md) for reproduction and later live-study gates.
+
+## Check your device
+
+Launch the local Studio with Webots for a complete device check. Select **Check my setup**, allow microphone access and say “I passed my exam!” when recording starts. The check stops after a short recording, compares the phrase, and starts the test reply and the Webots gesture. If the browser blocks automatic speech, select **Play test again**. If microphone access is denied, **Continue with playback** lets you test the remaining devices.
+
+The check shows browser speech events and Webots acknowledgements separately from your audible speech and motion confirmations. **Download setup report** saves the results without your audio or transcript. The fixed diagnostic turn has its own demo session and stays out of research comparisons.
+
+## Host the public demo
+
+Use the Docker image to serve the built Studio and API from one origin. The [hosting guide](HOSTING.md) covers the Render Free browser avatar setup and the optional full Webots setup for Render and Hugging Face Docker Spaces.

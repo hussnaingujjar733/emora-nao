@@ -15,3 +15,15 @@ The Experiment Studio rehearsal supports versioned prompts, completed-run histor
 A Webots R2025a Python controller connects the official NAO V5 world to EMORA. The Studio can play NEUTRAL_01, JOY_01 and CONCERN_01 for a recorded turn. Results use simulator time and are included in session exports. The local launcher keeps paid APIs disabled. Combined playback queues Webots when the browser signals speech start. Browser and controller timing records are linked in the exports. See simulation/README.md for audible playback and perceived synchronization checks on the final device.
 
 The versioned B/C software pilot completed both scenario orders in Webots through Chromium and produced a [comparison report](thesis/PILOT_RESULTS.md). The corpus benchmark uses JiWER. An authorized live model trial, a Faster-Whisper model snapshot and final user-device audio checks remain outstanding.
+
+The guided device check provides a short microphone phrase test, a browser speech check and a fixed Webots motion. It separates automatic event checks from user observations and exports a diagnostic report without audio or transcript. The diagnostic turn is excluded from experiment scenarios and comparisons.
+
+The Studio demo has a single-origin Docker deployment package and Render configuration. Public service creation requires a hosting account. The desktop launcher and optional Webots Docker image can serve the actual simulator camera inside the Studio. The browser-only image remains the default.
+
+## Interactive research workspace
+
+The main workspace puts the robot, conversation and condition controls together. Experiment Studio can run a cancellable reference comparison across A, B and C with the same prompts in independent sessions. Live Webots view queues an approved clip when a turn is sent, and reply playback coordinates supported clips with browser speech. The Render Free package uses the browser avatar. The Webots container runs the NAO simulation on a host sized for the simulator, and the optional model pilot requires authorization before any paid request.
+
+## Render deployment package for Webots
+
+The optional `render.webots.yaml` Blueprint defines a separate full simulator service for Render's 1 CPU / 2 GB instance. The container uses Render's port and exposes a readiness probe that requires a live controller and a current camera frame. The full service uses a paid Render instance. The separate `render.yaml` remains the Free browser avatar service. Both default to local dialogue with paid API requests disabled.

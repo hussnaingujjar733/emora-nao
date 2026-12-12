@@ -11,7 +11,7 @@ function release(job: Job) {
   job.stream?.getTracks().forEach(track => track.stop());
 }
 
-export function useMicrophone(onTranscript: (result: Transcript) => void) {
+export function useMicrophone(onTranscript: (result: Transcript) => void, recordingLimitMs = 19000) {
   const active = useRef<Job | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
@@ -102,7 +102,7 @@ export function useMicrophone(onTranscript: (result: Transcript) => void) {
       }
       recorder.start(250);
       setStatus('recording');
-      job.timer = window.setTimeout(stop, 19000);
+      job.timer = window.setTimeout(stop, recordingLimitMs);
     } catch (failure) {
       const reason = failure instanceof DOMException ? failure.name : '';
       fail(job, reason === 'NotAllowedError' ? 'Microphone permission was denied. Allow access in your browser or type your message.'

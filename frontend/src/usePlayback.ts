@@ -83,19 +83,24 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
     complete(run);
   }
 
-  function play(cue: Cue, speech: boolean, voice?: SpeechSynthesisVoice, webots?: WebotsPlayback) {
+  function play(cue: Cue, speech: boolean, voice?: SpeechSynthesisVoice, webots?: WebotsPlayback | 'none') {
     cancel();
+    const usesWebots = typeof webots === 'function';
     const run: Run = {
       token: ++sequence.current, timestamp: performance.now(), speech, motion: false, cue,
       metric: { run_id: window.crypto.randomUUID?.() ?? '', interaction_id: cue.interaction_id,
-        mode: webots ? 'speech_webots' : speech ? 'speech' : 'visual', outcome: 'completed', elapsed_ms: 0 },
+        mode: usesWebots ? 'speech_webots' : speech ? 'speech' : 'visual', outcome: 'completed', elapsed_ms: 0 },
     };
     active.current = run;
-    setWebotsActive(Boolean(webots));
+    setWebotsActive(usesWebots);
     setTrace([]);
 
     function gesture() {
-      if (webots) {
+      if (webots === 'none') {
+        complete(run);
+        return;
+      }
+      if (usesWebots) {
         const controller = new AbortController();
         run.webots = controller;
         run.motion = true;

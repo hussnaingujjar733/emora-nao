@@ -64,3 +64,33 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The pilot runner completed 20 turns through the Studio and real Webots NAO V5 with instrumented browser speech. It ran both scenarios in both orders. B logged 0 clarifications and 0 repairs. C logged 2 clarifications and 4 repairs. All 20 turns had linked playback records. See [the pilot report](thesis/PILOT_RESULTS.md).
 - JiWER measured PocketSphinx at 10% word error rate (one error in ten reference words), with 664.5 ms median clip processing time on the three synthetic fixtures and three repetitions. Faster-Whisper imported successfully, but Cloud still returned HTTP 403 for the official model weights. A two-engine accuracy ranking remains pending.
 - No live paid calls or participant data were used.
+
+## Guided device setup check
+
+- 34 backend tests and 14 Chromium tests passed. TypeScript and the production frontend build passed.
+- Browser tests verified automatic recording and transcription, the protected diagnostic turn, controller handoff, user confirmations, report download, and the fallback when microphone permission is denied and the simulator is offline.
+- A separate end-to-end run started the check with one button on Chromium. A prerecorded virtual microphone matched the phrase, instrumented speech start/end events triggered real Webots R2025a motion, and the NAO controller reported JOY_01 complete after 1472 simulated ms. The downloaded report left both human observations unset and excluded the transcript. Browser observations included polling latency. This run did not verify audible speech, human microphone input, or perceived synchronization.
+
+## Docker hosting package
+
+- Backend suite: 35 passed, including serving the built Studio and API from one origin. TypeScript and the Vite production build passed.
+- Built the Docker image using the Cloud proxy CA as a build-only secret. Started the image on an isolated loopback port, verified demo health, submitted the WebM fixture to the bundled FFmpeg/PocketSphinx endpoint, and loaded the 3D canvas and sent a turn in headless Chromium. The turn returned JOY_01.
+- The package was tested locally. A public HTTPS deployment and on-device microphone acceptance remain unverified.
+
+## Live Webots browser view
+
+- Backend suite: 37 passed. TypeScript and the Vite production build passed. Chromium suite: 15 passed, including switching between the Webots frame and the browser avatar.
+- Built and ran the optional Webots Docker image. At a single HTTP origin, Chromium loaded 640 × 384 frames from the Webots R2025a camera, sent a demo turn, and completed its JOY_01 job through the simulated NAO controller. The same origin decoded and transcribed the prerecorded WebM fixture. The app reported the deterministic provider.
+- Public HTTPS hosting, user-device microphone and audible playback, and physical NAO remain unverified.
+
+## Interactive workspace and reference comparison
+
+- 37 backend tests and 17 Chromium tests passed. TypeScript and the production build passed. Chromium verified successful and cancelled reference runs, recovery, isolated conversations, separate A/B/C sessions, and approved automatic motion in the live viewport.
+- A separate Chromium run against the Docker-hosted Webots R2025a NAO sent an exam prompt and observed the simulator complete JOY_01 without a second click. The same browser completed an A/B/C comparison and the backend transcribed the prerecorded WebM fixture. The simulator used the existing allowlisted controller.
+- The device-check browser test submits the fixed WebM fixture to the recognizer while checking that MediaRecorder produced an upload. The independent audio test exercises the captured virtual microphone bytes through the recognizer. Hardware microphone behavior, audible speech and the public Render revision remain unverified from Cloud.
+
+## Render full-simulator deployment profile
+
+- 38 backend tests passed, including disabled, startup, ready, stale-frame and expired-heartbeat cases for the Webots readiness probe. The frontend build and all 17 Chromium tests passed.
+- Built and ran both Docker profiles locally. In the full image, `PORT=10000` served Studio and the readiness endpoint changed from HTTP 503 during initialization to HTTP 200 after the controller and camera were ready. Chromium decoded the live camera frame and verified a simulated gesture, a second simulated gesture linked to instrumented browser speech, prerecorded transcription and A/B/C exports. The default Free profile served the Studio home and API health while simulator readiness returned HTTP 503.
+- The Blueprint was parsed locally and the `1c-2g` plan identifier was checked against Render's published CLI. Activation and public HTTPS checks on Render require an authorized Render workspace. Audible output, a human microphone and physical NAO were outside these tests.

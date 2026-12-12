@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: emora-studio-demo
+    runtime: docker
+    plan: free
+    branch: develop/emora-studio
+    healthCheckPath: /api/health

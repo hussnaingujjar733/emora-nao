@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .affect import Emotion, Interpretation, expression_for, interpret
@@ -18,7 +19,7 @@ from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
-from .research import SCENARIOS, Condition, research_router
+from .research import SCENARIOS, SETUP_PROMPT, SETUP_SCENARIO_ID, Condition, research_router
 from .simulator import simulator_router
 from .store import EventStore
 
@@ -101,7 +102,9 @@ def create_app(
     histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
     store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
     app.include_router(research_router(store))
-    app.include_router(simulator_router(store, os.getenv("EMORA_SIMULATOR_TOKEN")))
+    view_dir = os.getenv("EMORA_SIMULATOR_VIEW_DIR")
+    app.include_router(simulator_router(store, os.getenv("EMORA_SIMULATOR_TOKEN"),
+                                      Path(view_dir) if view_dir else None))
     dialogue = dialogue or DemoProvider()
     robot = robot or MockRobot()
     locks = [asyncio.Lock() for _ in range(64)]
@@ -146,11 +149,16 @@ def create_app(
                 raise HTTPException(503, "Model pilot is disabled.")
             step = None
             if scenario_id is not None:
-                scenario = SCENARIOS.get(scenario_id)
-                if scenario is None:
-                    raise HTTPException(422, "Unknown scenario version.")
+                if scenario_id == SETUP_SCENARIO_ID:
+                    if model_pilot or condition != Condition.C:
+                        raise HTTPException(422, "Device setup uses the adaptive demo condition.")
+                    prompts = [SETUP_PROMPT]
+                else:
+                    scenario = SCENARIOS.get(scenario_id)
+                    if scenario is None:
+                        raise HTTPException(422, "Unknown scenario version.")
+                    prompts = scenario["turns"]
                 step = last["scenario_step"] + 1 if last else 0
-                prompts = scenario["turns"]
                 if step >= len(prompts) or payload.text != prompts[step]:
                     raise HTTPException(409, "Send the next scenario prompt exactly as shown.")
             previous = Emotion(last["interpretation"]["emotion"]) if last else None
@@ -234,5 +242,9 @@ def create_app(
                 if len(histories) > 256:
                     histories.popitem(last=False)
             return turn
+
+    frontend_dir = os.getenv("EMORA_FRONTEND_DIR")
+    if frontend_dir:
+        app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="studio")
 
     return app
