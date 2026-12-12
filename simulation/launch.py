@@ -47,6 +47,9 @@ def main():
     parser.add_argument("--virtual-display", action="store_true", help="Run the simulator on a Linux Xvfb display.")
     parser.add_argument("--serve", action="store_true", help="Serve the built Studio and Webots view on one port.")
     parser.add_argument("--port", type=int, help="HTTP port used with --serve. Defaults to PORT or 7860.")
+    parser.add_argument("--local-model", type=Path, help="Start a CPU language model from this GGUF file.")
+    parser.add_argument("--llama-server", help="Path to llama-server if it is not on PATH.")
+    parser.add_argument("--local-model-port", type=int, default=9091, help="Private loopback port used by llama-server.")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     webots = args.webots or os.getenv("WEBOTS_EXECUTABLE") or shutil.which("webots")
@@ -59,6 +62,9 @@ def main():
     dist = root / "frontend/dist"
     if args.serve and not (dist / "index.html").is_file():
         parser.error("Build the Studio first with npm --prefix frontend run build.")
+    llama = args.llama_server or shutil.which("llama-server")
+    if args.local_model and (not llama or not args.local_model.is_file()):
+        parser.error("Local model mode requires llama-server and a GGUF model file.")
     api_port = 8765
     if args.serve:
         try:
@@ -76,6 +82,11 @@ def main():
                 "EMORA_SIMULATOR_VIEW_DIR": frame_dir.name}
     if args.serve:
         settings["EMORA_FRONTEND_DIR"] = str(dist)
+    if args.local_model:
+        if not 1 <= args.local_model_port <= 65535 or args.local_model_port in {api_port, 3000}:
+            parser.error("Choose an unused local model port separate from the Studio ports.")
+        settings["EMORA_LOCAL_MODEL_PORT"] = str(args.local_model_port)
+        settings.setdefault("EMORA_LOCAL_MODEL_ID", args.local_model.stem)
     children = []
 
     def start(name, command, directory=root, **options):
@@ -119,6 +130,14 @@ def main():
         require_free(api_port)
         if not args.serve:
             require_free(3000)
+        if args.local_model:
+            require_free(args.local_model_port)
+            start("Local model", [llama, "--model", str(args.local_model.resolve()),
+                                  "--alias", settings["EMORA_LOCAL_MODEL_ID"],
+                                  "--host", "127.0.0.1", "--port", str(args.local_model_port),
+                                  "--ctx-size", "4096", "--threads", "2", "--threads-batch", "2",
+                                  "--parallel", "1", "--reasoning", "off", "--no-webui"])
+            ready(f"http://127.0.0.1:{args.local_model_port}/v1/models", children, 60)
         host = "0.0.0.0" if args.serve else "127.0.0.1"
         start("Backend", [sys.executable, "-m", "uvicorn", "backend.main:create_app", "--factory",
                           "--host", host, "--port", str(api_port)])

@@ -82,3 +82,7 @@ When Render shows **Live**, open the service URL and check that **Robot viewport
 4. After the Space is **Running**, use its public link. Check that the viewport shows the live virtual NAO and send a demo prompt to start its approved gesture.
 
 The Space uses the same temporary demo database. A public Space can share the workload among viewers and may sleep when idle. Keep study participant data in the approved research deployment.
+
+### Run the simulator with local AI inference
+
+The separate `webots-local-model` build adds Qwen3 CPU inference for conditions B and C without paid API requests. Use it on a Docker machine or a personal Codespace with sufficient quota. The [local model commands](README.md#real-model-inference-without-paid-api-calls) include both the Docker and native Linux launch paths. The combined workload exceeds Render Free's resources.

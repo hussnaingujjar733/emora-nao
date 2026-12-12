@@ -7,3 +7,4 @@
 - Use a same-origin Vite proxy in development. Defer public hosting and human-subject collection until approval.
 - Use MediaRecorder and a bounded FFmpeg decoder with local PocketSphinx inference behind a replaceable transcriber interface. Review the transcript before sending it into dialogue.
 - Use browser speech and render-frame events to measure playback. The client matches exact gesture IDs and runs fixed visual clips. Terminal browser measurements are stored with their interaction and remain independent of mock execution.
+- Offer pinned Qwen3 CPU inference through a loopback-only llama.cpp connection. Reuse the structured reply schema, condition prompts and gesture policy. Record the reported model and token counts while keeping the default public deployments deterministic.

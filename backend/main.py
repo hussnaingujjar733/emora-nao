@@ -2,6 +2,7 @@ import asyncio
 import logging
 import math
 import os
+import re
 from collections import OrderedDict
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from .affect import Emotion, Interpretation, expression_for, interpret
 from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
+from .local_model import LocalModelProvider
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
 from .research import SCENARIOS, SETUP_PROMPT, SETUP_SCENARIO_ID, Condition, research_router
 from .simulator import simulator_router
@@ -68,6 +70,10 @@ class Turn(TurnEvent):
     reply: str
 
 
+def provider_name(model: ModelProvider | None) -> str:
+    return getattr(model, "provider_id", "openai") if model else "deterministic_demo"
+
+
 def create_app(
     db_path: Path | None = None,
     dialogue: DialogueProvider | None = None,
@@ -78,7 +84,22 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.model = model_provider
-        if model_provider or os.getenv("EMORA_ENABLE_PAID_API") != "1":
+        if model_provider:
+            yield
+            return
+        local_port = os.getenv("EMORA_LOCAL_MODEL_PORT")
+        if local_port is not None:
+            if not local_port.isascii() or not local_port.isdecimal() or not 1 <= int(local_port) <= 65535:
+                raise RuntimeError("EMORA_LOCAL_MODEL_PORT must be a port number")
+            alias = os.getenv("EMORA_LOCAL_MODEL_ID", "emora-qwen3-0.6b")
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}", alias):
+                raise RuntimeError("EMORA_LOCAL_MODEL_ID must be a valid alias")
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{int(local_port)}/v1/",
+                                         trust_env=False) as client:
+                app.state.model = LocalModelProvider(client, alias)
+                yield
+            return
+        if os.getenv("EMORA_ENABLE_PAID_API") != "1":
             yield
             return
         key = os.getenv("OPENAI_API_KEY")
@@ -117,7 +138,7 @@ def create_app(
     def health():
         with closing(store.connect()) as db:
             db.execute("SELECT id FROM interactions LIMIT 1").fetchone()
-        return {"status": "ok", "provider": "openai" if app.state.model else "deterministic_demo",
+        return {"status": "ok", "provider": provider_name(app.state.model),
                 "robot": "mock"}
 
     @app.get("/api/gestures", response_model=list[Gesture])
@@ -189,20 +210,20 @@ def create_app(
                     generated, usage = await asyncio.wait_for(
                         app.state.model.generate(payload.text, interpretation,
                                                  histories.get(payload.session_id, []), condition),
-                        timeout=4,
+                        timeout=getattr(app.state.model, "timeout", 4),
                     )
-                    provider = "openai"
+                    provider = provider_name(app.state.model)
                     if condition == Condition.B:
                         reply = generated.reply
                     elif interpretation.uncertain or interpretation.correction:
                         # Conservative local rules take precedence over a conflicting model opinion.
-                        provider = "openai_policy_override"
+                        provider += "_policy_override"
                     elif generated.uncertain:
                         question = "How are you feeling about what happened?"
                         interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
                                                         clarification=question)
                         reply = question
-                        provider = "openai_policy_override"
+                        provider += "_policy_override"
                     else:
                         interpretation = Interpretation(emotion=generated.emotion,
                                                         correction=generated.correction and previous is not None)
