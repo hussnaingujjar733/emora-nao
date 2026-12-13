@@ -53,12 +53,13 @@ export function useWebotsMotion() {
   return { job, running, error, motion, play };
 }
 
-export function VirtualNao({ turn, status, simulation, speechEnabled, synced, onSpeak, onStop }: {
+export function VirtualNao({ turn, status, simulation, speechEnabled, synced, manualDisabled, onSpeak, onStop }: {
   turn?: WebotsCue;
   status?: WebotsStatus;
   simulation: ReturnType<typeof useWebotsMotion>;
   speechEnabled: boolean;
   synced: boolean;
+  manualDisabled: boolean;
   onSpeak: (motion: WebotsPlayback) => void;
   onStop: () => void;
 }) {
@@ -74,7 +75,7 @@ export function VirtualNao({ turn, status, simulation, speechEnabled, synced, on
       onClick={() => { if (synced) onStop(); else if (turn) onSpeak(motion(turn)); }}>
       {synced ? 'Stop combined playback' : 'Speak and move in Webots'}
     </button>
-    <button className="secondary" type="button" disabled={!ready || running || synced}
+    <button className="secondary" type="button" disabled={!ready || running || synced || manualDisabled}
       onClick={() => { if (turn) play(turn); }}>
       Play in Webots
     </button>

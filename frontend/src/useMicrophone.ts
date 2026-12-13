@@ -2,12 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 
 const formats = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
 const limit = 2 * 1024 * 1024;
+const speechEnergy = 0.015 ** 2;
 type Status = 'idle' | 'requesting permission' | 'recording' | 'finishing' | 'transcribing' | 'ready' | 'cancelled' | 'error';
-type Job = { stream?: MediaStream; recorder?: MediaRecorder; timer?: number; abort: AbortController };
+type Job = {
+  stream?: MediaStream;
+  recorder?: MediaRecorder;
+  timer?: number;
+  detection?: { source: MediaStreamAudioSourceNode; frame: number };
+  abort: AbortController;
+};
 type Transcript = { text: string; audio_ms: number; transcription_ms: number };
+
+function stopDetection(job: Job) {
+  if (!job.detection) return;
+  window.cancelAnimationFrame(job.detection.frame);
+  job.detection.source.disconnect();
+  job.detection = undefined;
+}
 
 function release(job: Job) {
   window.clearTimeout(job.timer);
+  stopDetection(job);
   job.stream?.getTracks().forEach(track => track.stop());
 }
 
@@ -63,21 +78,59 @@ export function useMicrophone(onTranscript: (result: Transcript) => void, record
     const job = active.current;
     if (job?.recorder?.state !== 'recording') return;
     window.clearTimeout(job.timer);
+    stopDetection(job);
     setStatus('finishing');
     job.recorder.stop();
   }
 
-  async function start() {
+  function detectSilence(job: Job, context: AudioContext, stream: MediaStream) {
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let previous = performance.now();
+    let lastVoice = previous;
+    let voicedMs = 0;
+    const detection = { source, frame: window.requestAnimationFrame(check) };
+    job.detection = detection;
+
+    function check(now: number) {
+      if (active.current !== job) return;
+      analyser.getFloatTimeDomainData(samples);
+      const energy = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length;
+      if (energy >= speechEnergy) {
+        voicedMs += Math.min(now - previous, 100);
+        lastVoice = now;
+      }
+      previous = now;
+      if (voicedMs >= 150 && now - lastVoice >= 750) stop();
+      else detection.frame = window.requestAnimationFrame(check);
+    }
+
+    return () => {
+      if (voicedMs >= 150) stop();
+      else fail(job, 'No speech detected. Start hands-free again when you are ready.');
+    };
+  }
+
+  async function start(context?: AudioContext) {
     if (!supported || active.current) return;
     const job: Job = { abort: new AbortController() };
     active.current = job;
     setError('');
     setStatus('requesting permission');
     try {
+      if (context?.state === 'suspended') await context.resume();
+      if (active.current !== job) return;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       job.stream = stream;
       if (active.current !== job) {
         release(job);
+        return;
+      }
+      if (context && context.state !== 'running') {
+        fail(job, 'Automatic voice detection could not start. Try recording manually.');
         return;
       }
       const mimeType = formats.find(format => MediaRecorder.isTypeSupported(format));
@@ -102,7 +155,8 @@ export function useMicrophone(onTranscript: (result: Transcript) => void, record
       }
       recorder.start(250);
       setStatus('recording');
-      job.timer = window.setTimeout(stop, recordingLimitMs);
+      const finish = context ? detectSilence(job, context, stream) : stop;
+      job.timer = window.setTimeout(finish, recordingLimitMs);
     } catch (failure) {
       const reason = failure instanceof DOMException ? failure.name : '';
       fail(job, reason === 'NotAllowedError' ? 'Microphone permission was denied. Allow access in your browser or type your message.'

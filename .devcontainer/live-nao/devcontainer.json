@@ -1,0 +1,16 @@
+{
+  "name": "EMORA Studio · Live NAO",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "remoteUser": "vscode",
+  "forwardPorts": [7860],
+  "portsAttributes": {
+    "7860": {
+      "label": "EMORA Studio · Live NAO",
+      "onAutoForward": "notify"
+    }
+  },
+  "postStartCommand": ["bash", ".devcontainer/live-nao/start.sh"]
+}

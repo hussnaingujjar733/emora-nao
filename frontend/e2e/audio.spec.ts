@@ -20,6 +20,101 @@ test('records fixture audio, transcribes it, and submits the editable result', a
   await expect(page.getByText('JOY_01', { exact: true })).toBeVisible();
 });
 
+async function configureHandsFreeAudio(page: Page) {
+  await page.addInitScript(() => {
+    let streams = 0;
+    let stopped = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      const destination = context.createMediaStreamDestination();
+      const oscillator = context.createOscillator();
+      const volume = context.createGain();
+      volume.gain.value = 0;
+      oscillator.connect(volume).connect(destination);
+      oscillator.start();
+      await context.resume();
+      streams += 1;
+      document.body.dataset.streams = String(streams);
+      if (streams === 1) {
+        volume.gain.setValueAtTime(0.2, context.currentTime + 0.12);
+        volume.gain.setValueAtTime(0, context.currentTime + 0.85);
+      }
+      const track = destination.stream.getAudioTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        if (context.state !== 'closed') {
+          void context.close();
+          stopped += 1;
+          document.body.dataset.stopped = String(stopped);
+        }
+      };
+      return destination.stream;
+    };
+    let utterance: SpeechSynthesisUtterance;
+    speechSynthesis.speak = next => {
+      utterance = next;
+      document.body.dataset.spoken = 'yes';
+      next.dispatchEvent(new Event('start'));
+    };
+    speechSynthesis.cancel = () => {};
+    window.addEventListener('emora-test-finish-speech', () => utterance?.dispatchEvent(new Event('end')));
+  });
+  await page.route('**/api/transcriptions', async route => {
+    expect(route.request().postDataBuffer()?.length).toBeGreaterThan(0);
+    await route.fulfill({ json: { text: 'I passed my exam!', audio_ms: 1650, transcription_ms: 20 } });
+  });
+}
+
+test('hands-free voice sends after silence and releases the mic until playback ends', async ({ page }) => {
+  await configureHandsFreeAudio(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start hands-free' }).click();
+  await expect(page.getByRole('log')).toContainText('wonderful news');
+  await expect(page.getByRole('status', { name: 'Hands-free status' })).toHaveText('Speaking reply');
+  await expect(page.locator('body')).toHaveAttribute('data-streams', '1');
+  await expect(page.locator('body')).toHaveAttribute('data-stopped', '1');
+  await expect(page.getByRole('list', { name: 'Playback events' })).toContainText('Gesture started');
+  await page.evaluate(() => window.dispatchEvent(new Event('emora-test-finish-speech')));
+  await expect(page.getByRole('status', { name: 'Hands-free status' })).toContainText('Listening');
+  await expect(page.locator('body')).toHaveAttribute('data-streams', '2');
+  await page.getByRole('button', { name: 'Stop hands-free' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-stopped', '2');
+  await expect(page.getByRole('status', { name: 'Microphone status' })).toHaveText('cancelled');
+});
+
+test('stopping hands-free while a submitted turn is pending keeps the reply as text', async ({ page }) => {
+  await configureHandsFreeAudio(page);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/interactions', async route => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start hands-free' }).click();
+    await expect(page.getByRole('status', { name: 'Hands-free status' })).toHaveText('Preparing reply');
+    await page.getByRole('button', { name: 'Stop hands-free' }).click();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('log')).toContainText('wonderful news');
+  await expect(page.locator('body')).not.toHaveAttribute('data-spoken', 'yes');
+  await expect(page.locator('body')).toHaveAttribute('data-streams', '1');
+});
+
+test('hands-free releases the audio session when microphone permission is denied', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start hands-free' }).click();
+  await expect(page.getByRole('alert')).toContainText('permission was denied');
+  await expect(page.getByRole('button', { name: 'Start hands-free' })).toBeEnabled();
+  await sendExam(page);
+});
+
 test('handles permission rejection and keeps text interaction available', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); };

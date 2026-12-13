@@ -121,3 +121,6 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .setup-answers select { border:1px solid var(--line); border-radius:6px; padding:5px; background:#172535; color:inherit; }
 .webots-frame { display:block; width:100%; height:100%; object-fit:contain; background:#101923; }
 .webots-placeholder { display:grid; height:100%; place-items:center; color:var(--muted); font-size:14px; }
+.live-nao-link { text-decoration:none; }
+.live-nao-link:hover, .live-nao-link:focus-visible { text-decoration:underline; }
+.webots-camera-label { position:absolute; top:12px; left:12px; padding:5px 8px; border-radius:6px; background:#101923; color:#e7f2f7; font-size:11px; pointer-events:none; }
