@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
-import { instrumentSpeech, linkedPlayback, readJson as data } from './research-playback.mjs';
+import { instrumentSpeech, linkedPlayback, playCombined, readJson as data } from './research-playback.mjs';
 
 const { values } = parseArgs({ options: {
   url: { type: 'string', default: 'http://127.0.0.1:3000' },
@@ -22,10 +22,13 @@ const observations = [];
 
 async function runCondition(page, lab, scenario, condition, order) {
   const name = condition === 'B' ? 'B · Neutral' : 'C · Adaptive';
-  const simulator = page.getByRole('region', { name: 'Webots NAO' });
+  const showAvatar = page.getByRole('button', { name: 'Show browser avatar' });
+  const showLive = page.getByRole('button', { name: 'Show live Webots' });
   await lab.getByRole('button', { name }).click();
   for (const [step, adaptive] of scenario.expected_adaptive.entries()) {
     if (step) await lab.getByRole('button', { name: 'Load next prompt' }).click();
+    // Suppress the standalone clip that follows a text turn in the live view.
+    if (await showAvatar.isVisible()) await showAvatar.click();
     const response = page.waitForResponse(item =>
       new URL(item.url()).pathname === '/api/interactions' && item.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send' }).click();
@@ -39,10 +42,8 @@ async function runCondition(page, lab, scenario, condition, order) {
     assert.equal(turn.metrics.clarification, expected.clarification);
     assert.equal(turn.metrics.repair, expected.repair);
 
-    const queue = page.waitForResponse(item => item.request().method() === 'POST'
-      && new URL(item.url()).pathname.startsWith('/api/simulator/sessions/'));
-    await simulator.getByRole('button', { name: 'Speak and move in Webots' }).click();
-    const job = await data(await queue);
+    if (await showLive.isVisible()) await showLive.click();
+    const job = await playCombined(page, turn);
     const { speech, motion } = await linkedPlayback(page, turn, job);
     assert.equal(speech.outcome, 'completed');
     assert.equal(motion.outcome, 'completed');

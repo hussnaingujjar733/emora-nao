@@ -10,6 +10,17 @@ export function instrumentSpeech() {
   };
 }
 
+export async function playCombined(page, turn) {
+  const path = `/api/simulator/sessions/${turn.session_id}/interactions/${turn.interaction_id}`;
+  const [response] = await Promise.all([
+    page.waitForResponse(item => item.request().method() === 'POST'
+      && new URL(item.url()).pathname === path
+      && Boolean(item.request().postDataJSON()?.speech_run_id)),
+    page.getByRole('button', { name: 'Speak and move in Webots' }).click(),
+  ]);
+  return readJson(response);
+}
+
 export async function linkedPlayback(page, turn, job, timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
   const path = '/api/sessions/' + turn.session_id + '/research';

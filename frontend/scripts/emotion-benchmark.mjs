@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { gestures, observationsCsv, summarize, validateProfile } from './emotion-metrics.mjs';
-import { instrumentSpeech, linkedPlayback, readJson } from './research-playback.mjs';
+import { instrumentSpeech, linkedPlayback, playCombined, readJson } from './research-playback.mjs';
 
 const { values } = parseArgs({ options: {
   url: { type: 'string', default: 'http://127.0.0.1:7860' },
@@ -72,12 +72,7 @@ async function observe(browser, test) {
       session_id: turn.session_id, interaction_id: turn.interaction_id, response_ms: turn.metrics.response_ms,
     });
     await page.getByRole('button', { name: 'Show live Webots' }).click();
-    const [response] = await Promise.all([
-      page.waitForResponse(item => item.request().method() === 'POST'
-        && new URL(item.url()).pathname === `/api/simulator/sessions/${turn.session_id}/interactions/${turn.interaction_id}`),
-      page.getByRole('button', { name: 'Speak and move in Webots' }).click(),
-    ]);
-    const job = await readJson(response);
+    const job = await playCombined(page, turn);
     row.webots_job_id = job.id;
     let records;
     try {

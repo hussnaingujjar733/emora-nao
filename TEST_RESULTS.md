@@ -121,6 +121,6 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 ## Labelled emotion benchmark
 
-- 54 backend tests and 3 benchmark tests passed. The TypeScript and production frontend build passed with the existing chunk-size warning.
+- 54 backend tests, 3 benchmark tests and 20 Chromium tests passed. The TypeScript and production frontend build passed with the existing chunk-size warning. The original 20-turn B/C Webots reference pilot also passed after the runner was corrected to capture the speech-linked clip.
 - The full local Condition C benchmark completed 40 cases through Chromium, the pinned Qwen3 model and native Webots R2025a. The controller completed 40 clips. In 24 cases the completed clip matched the prelabelled robot expression. Robot-expression macro F1 was 0.626. All 40 rows had linked browser and controller playback records, and the runner reported zero execution errors and zero model fallbacks.
 - The browser observed motion start a median 223.5 ms after instrumented speech start. The median server queue-to-start was 144.5 ms. The [benchmark guide](thesis/EMOTION_BENCHMARK.md) links the raw CSV and JSON and specifies the measurement limits. This run used synthetic text, instrumented speech events and zero paid calls.
