@@ -29,7 +29,7 @@ test('shows demo dialogue, expression, mock execution and correction', async ({ 
   await field.fill("Actually, I’m relieved!");
   await field.press('Enter');
   await expect(reply.getByText(/glad you feel relieved/)).toBeVisible();
-  await expect(telemetry.getByText('sadness → joy')).toBeVisible();
+  await expect(telemetry.getByText('sadness → relief')).toBeVisible();
 });
 
 test('runs a versioned scenario in A/B/C and restores its comparison after reload', async ({ page }) => {

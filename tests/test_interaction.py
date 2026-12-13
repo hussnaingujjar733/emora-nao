@@ -1,3 +1,5 @@
+import csv
+import io
 from uuid import uuid4
 
 import pytest
@@ -41,13 +43,19 @@ def test_positive_negative_and_repair_are_persisted(client):
     correction = send(client, "Actually, I’m relieved!", session)
     assert correction["metrics"]["repair"] is True
     assert correction["previous_emotion"] == "sadness"
-    assert correction["interpretation"]["emotion"] == "joy"
+    assert correction["interpretation"]["emotion"] == "relief"
+    assert correction["robot_expression"] == "joy"
     assert "glad you feel relieved" in correction["reply"]
     events = client.get(f"/api/sessions/{session}/events").json()
     assert [row["interaction_id"] for row in events] == [
         response["interaction_id"] for response in (positive, negative, correction)
     ]
     assert all("reply" not in row and "text" not in row for row in events)
+    export = client.get(f"/api/sessions/{session}/research?format=csv")
+    repair = list(csv.DictReader(io.StringIO(export.text)))[-1]
+    assert (repair["previous_emotion"], repair["user_emotion"], repair["robot_expression"], repair["gesture_id"]) == (
+        "sadness", "relief", "joy", "JOY_01",
+    )
 
 
 def test_separate_sessions_and_clarification(client):
@@ -67,10 +75,30 @@ def test_separate_sessions_and_clarification(client):
     ("I'm worried but excited.", Emotion.NEUTRAL, True),
     ("I guess.", Emotion.NEUTRAL, True),
     ("What an unexpected outcome.", Emotion.SURPRISE, False),
+    ("I can't wait for tomorrow!", Emotion.EXCITEMENT, False),
+    ("I'm angry that I failed again.", Emotion.ANGER, False),
+    ("I'm frustrated by the delay.", Emotion.FRUSTRATION, False),
+    ("I'm scared about tomorrow.", Emotion.FEAR, False),
+    ("I'm relieved that I passed.", Emotion.RELIEF, False),
+    ("I'm not scared.", Emotion.NEUTRAL, True),
+    ("I'm angry but relieved.", Emotion.NEUTRAL, True),
 ])
 def test_interpretation(text, emotion, uncertain):
     result = interpret(text, None)
     assert (result.emotion, result.uncertain) == (emotion, uncertain)
+
+
+@pytest.mark.parametrize("text,emotion,gesture", [
+    ("I'm angry.", "anger", "CONCERN_01"),
+    ("I'm frustrated.", "frustration", "CONCERN_01"),
+    ("I'm afraid.", "fear", "CONCERN_01"),
+    ("I'm relieved.", "relief", "JOY_01"),
+])
+def test_distinct_user_emotions_select_an_approved_robot_expression(client, text, emotion, gesture):
+    turn = send(client, text)
+    assert turn["interpretation"]["emotion"] == emotion
+    assert turn["gesture"]["id"] == gesture
+    assert not turn["gesture"]["physical_approved"]
 
 
 def test_invalid_input_and_gesture(client):

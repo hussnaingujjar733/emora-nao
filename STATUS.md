@@ -39,3 +39,7 @@ Conversation sessions can use silence to finish a voice turn, submit the transcr
 ## Live NAO browser launch
 
 The selectable Codespaces configuration runs the pinned Webots and Qwen3 image and forwards Studio on port 7860. Existing Codespaces can run the same launcher from the terminal. The viewport labels the Webots camera after decoding a frame and links to the launch instructions from browser-avatar deployments. The remaining preview milestone is a private Codespaces HTTPS run, followed by the device acceptance checklist.
+
+## Emotion coverage in the live simulator
+
+Condition C has distinct labels for anger, frustration, fear and relief. Direct self-reports can override conflicting model affect, and ambiguous input can still prompt clarification. The robot uses supportive concern for difficult feelings and joy for relief. The live NAO has additional fixed clips for surprise and excitement. Experiment Studio includes a versioned emotion-coverage rehearsal, and the session CSV exports the interpreted affect and selected expression and clip. The existing exam rehearsal retains the original labels.

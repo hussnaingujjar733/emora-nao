@@ -3,6 +3,7 @@ import time
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend import simulator
@@ -39,6 +40,27 @@ def test_virtual_job_uses_recorded_turn_and_exports_controller_timing(tmp_path, 
         export = client.get(f"/api/sessions/{turn['session_id']}/research").json()
         assert export["playback"][0]["mode"] == "webots"
         assert export["playback"][0]["gesture_end_ms"] == 1440
+
+
+@pytest.mark.parametrize("text,gesture", [
+    ("I'm surprised by the result.", "SURPRISE_01"),
+    ("I'm excited about my trip.", "EXCITEMENT_01"),
+])
+def test_surprise_and_excitement_queue_their_fixed_webots_clips(tmp_path, monkeypatch, text, gesture):
+    monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
+    auth = {"X-Emora-Simulator-Token": "test-token"}
+    with TestClient(create_app(tmp_path / "webots.sqlite3")) as client:
+        turn = client.post("/api/interactions", json={"text": text}).json()
+        assert turn["gesture"]["id"] == gesture
+        assert gesture in client.get("/api/simulator/status").json()["gesture_ids"]
+        controller = "/api/simulator/controller"
+        assert client.post(controller + "/next", headers=auth).json() is None
+        target = f"/api/simulator/sessions/{turn['session_id']}/interactions/{turn['interaction_id']}"
+        queued = client.post(target)
+        assert queued.status_code == 201
+        assert client.post(controller + "/next", headers=auth).json() == {
+            "id": queued.json()["id"], "gesture_id": gesture,
+        }
 
 
 def test_webots_view_only_serves_fresh_complete_frames(tmp_path, monkeypatch):

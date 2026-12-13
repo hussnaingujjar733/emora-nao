@@ -25,7 +25,7 @@ Send these three messages in the same browser session:
 
 1. **I passed my exam!** Expect joy, `JOY_01`, and an executed mock event.
 2. **I failed my exam.** Expect user sadness, robot concern, and `CONCERN_01`.
-3. **Actually, I’m relieved!** Expect acknowledgement and a sadness-to-joy repair.
+3. **Actually, I’m relieved!** Expect a sadness-to-relief repair and the robot's `JOY_01` gesture.
 
 Try “Great, I failed my exam again” to see a clarification. “Read reply” plays browser speech when a voice is available and starts the approved visual gesture on the speech start event. “Stop audio” cancels both. Starting a recording or sending a new turn interrupts playback.
 
@@ -94,6 +94,8 @@ Set `CHROMIUM_PATH` to an installed Chromium executable to use it instead of dow
 For future deployment, serve the built frontend and reverse proxy `/api` over the same HTTPS origin. Give the API a persistent writable database volume, supply secrets through the host, and use `/api/health` for probes. Add authentication, rate limiting, data retention and separate study consent before broader access. The Vite server is for development.
 
 ## Experiment Studio rehearsal
+
+Select **Emotion coverage and repair** to rehearse emotion recognition, the corresponding robot expression, and clarification and repair in a versioned scenario. The session CSV includes user emotion, previous emotion, robot expression and gesture ID. The original exam rehearsal retains its original affect labels.
 
 Select a versioned scenario and start A, B or C. The first fixed prompt is loaded for you. Send it, then use **Load next prompt** and send each remaining prompt. Use **Read reply** after a turn if you want to measure speech alongside the visual gesture. Repeat with the same scenario in the other two conditions.
 
