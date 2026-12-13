@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
+import { instrumentSpeech, linkedPlayback, readJson as data } from './research-playback.mjs';
 
 const { values } = parseArgs({ options: {
   url: { type: 'string', default: 'http://127.0.0.1:3000' },
@@ -18,22 +19,6 @@ const profile = JSON.parse(source);
 const neutral = { gesture: 'NEUTRAL_01', clarification: false, repair: false };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-angle=swiftshader'] });
 const observations = [];
-
-async function data(response) {
-  if (!response.ok()) throw new Error(await response.text());
-  return response.json();
-}
-
-async function linkedPlayback(page, turn, job) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const session = await data(await page.request.get('/api/sessions/' + turn.session_id + '/research'));
-    const motion = session.playback.find(item => item.run_id === job.id && item.mode === 'webots');
-    const speech = session.playback.find(item => item.run_id === motion?.speech_run_id && item.mode === 'speech_webots');
-    if (motion && speech) return { motion, speech };
-    await new Promise(resolve => setTimeout(resolve, 200));
-  }
-  throw new Error('Linked playback records were not saved.');
-}
 
 async function runCondition(page, lab, scenario, condition, order) {
   const name = condition === 'B' ? 'B · Neutral' : 'C · Adaptive';
@@ -82,12 +67,7 @@ function median(values) {
 
 try {
   const page = await browser.newPage({ baseURL: url.href });
-  await page.addInitScript(() => {
-    speechSynthesis.speak = utterance => {
-      setTimeout(() => utterance.dispatchEvent(new Event('start')), 30);
-      setTimeout(() => utterance.dispatchEvent(new Event('end')), 1000);
-    };
-  });
+  await page.addInitScript(instrumentSpeech);
   const health = await data(await page.request.get('/api/health'));
   assert.equal(health.provider, profile.provider, 'The pilot requires deterministic demo mode.');
   const scenarios = await data(await page.request.get('/api/research/scenarios'));

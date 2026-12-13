@@ -43,3 +43,7 @@ The selectable Codespaces configuration runs the pinned Webots and Qwen3 image a
 ## Emotion coverage in the live simulator
 
 Condition C has distinct labels for anger, frustration, fear and relief. Direct self-reports can override conflicting model affect, and ambiguous input can still prompt clarification. The robot uses supportive concern for difficult feelings and joy for relief. The live NAO has additional fixed clips for surprise and excitement. Experiment Studio includes a versioned emotion-coverage rehearsal, and the session CSV exports the interpreted affect and selected expression and clip. The existing exam rehearsal retains the original labels.
+
+## Labelled emotion benchmark
+
+The standalone benchmark drives Condition C through Chromium against the local Qwen3 and Webots profile. A versioned set of 40 synthetic prompts balances five target robot expressions. The runner records interpretation, selected and completed gesture, clarification, repair and three separate timing clocks. Its CSV and JSON retain errors and model fallbacks. See [the benchmark guide](thesis/EMOTION_BENCHMARK.md) for the software results and validation limits.
