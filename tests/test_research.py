@@ -114,6 +114,7 @@ def test_demo_comparison_requires_matching_complete_scenarios(tmp_path):
         assert [report["runs"][key]["summary"]["repairs"] for key in "ABC"] == [0, 0, 1]
         assert report["runs"]["A"]["interactions"][0]["gesture"]["id"] == "NEUTRAL_01"
         assert report["runs"]["C"]["interactions"][0]["gesture"]["id"] == "JOY_01"
+        assert report["runs"]["C"]["interactions"][-1]["interpretation"]["emotion"] == "joy"
         assert client.get("/api/research/comparison", params={**sessions, "c": sessions["a"]}).status_code == 422
         rows = list(csv.DictReader(io.StringIO(client.get(
             "/api/research/comparison", params={**sessions, "format": "csv"},

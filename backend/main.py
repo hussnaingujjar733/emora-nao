@@ -15,9 +15,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .affect import Emotion, Interpretation, expression_for, interpret
+from .affect import Emotion, Expression, Interpretation, expression_for, interpret, states_emotion
 from .audio import Transcriber, audio_router
-from .dialogue import DemoProvider, DialogueProvider
+from .dialogue import DemoProvider, DialogueProvider, repeats_user_statement
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .local_model import LocalModelProvider
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
@@ -60,7 +60,7 @@ class TurnEvent(BaseModel):
     model: str | None = None
     interpretation: Interpretation
     previous_emotion: Emotion | None
-    robot_expression: Emotion
+    robot_expression: Expression
     gesture: Gesture
     robot_event: RobotEvent
     metrics: Metrics
@@ -185,6 +185,9 @@ def create_app(
             previous = Emotion(last["interpretation"]["emotion"]) if last else None
             if condition == Condition.C:
                 interpretation = interpret(payload.text, previous)
+                # Preserve the frozen emotion labels of the original exam pilot.
+                if scenario_id == "exam-repair-v1" and interpretation.emotion == Emotion.RELIEF:
+                    interpretation.emotion = Emotion.JOY
             else:
                 interpretation = Interpretation(emotion=Emotion.NEUTRAL)
             dialogue_started = perf_counter()
@@ -213,16 +216,25 @@ def create_app(
                         timeout=getattr(app.state.model, "timeout", 4),
                     )
                     provider = provider_name(app.state.model)
+                    echoes = repeats_user_statement(generated.reply, payload.text)
                     if condition == Condition.B:
-                        reply = generated.reply
+                        if echoes:
+                            provider += "_policy_override"
+                        else:
+                            reply = generated.reply
                     elif interpretation.uncertain or interpretation.correction:
                         # Conservative local rules take precedence over a conflicting model opinion.
+                        provider += "_policy_override"
+                    elif (generated.uncertain or generated.emotion != interpretation.emotion) and states_emotion(
+                            payload.text, interpretation.emotion):
                         provider += "_policy_override"
                     elif generated.uncertain:
                         question = "How are you feeling about what happened?"
                         interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
                                                         clarification=question)
                         reply = question
+                        provider += "_policy_override"
+                    elif echoes:
                         provider += "_policy_override"
                     else:
                         interpretation = Interpretation(emotion=generated.emotion,

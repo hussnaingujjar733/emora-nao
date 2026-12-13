@@ -25,6 +25,21 @@ SCENARIOS = {
         "title": "Mixed news and clarification",
         "turns": ["Great, I failed my exam again.", "Actually, I'm happy."],
     },
+    "emotion-coverage-v1": {
+        "title": "Emotion coverage and repair",
+        "turns": [
+            "I passed my exam!",
+            "I failed my exam.",
+            "I'm worried about tomorrow.",
+            "I'm angry that the rules changed.",
+            "I'm frustrated that this is taking so long.",
+            "I'm scared about my appointment.",
+            "I'm surprised by the result.",
+            "I'm excited about my trip.",
+            "I'm worried but excited about tomorrow.",
+            "Actually, I'm relieved.",
+        ],
+    },
 }
 
 
@@ -119,6 +134,7 @@ def research_router(store: EventStore) -> APIRouter:
         if format == "json":
             return data
         columns = ["kind", "condition", "model_pilot", "interaction_id", "run_id", "provider", "model",
+                   "user_emotion", "previous_emotion", "robot_expression", "gesture_id", "clarification", "repair",
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
                    "mode", "outcome", "elapsed_ms", "speech_start_ms", "speech_end_ms", "speech_run_id",
                    "queue_to_start_ms", "gesture_start_ms",
@@ -129,10 +145,12 @@ def research_router(store: EventStore) -> APIRouter:
         turns = {entry["interaction_id"]: entry for entry in data["interactions"]}
         for entry in data["interactions"]:
             usage = entry["metrics"].get("usage") or {}
-            writer.writerow({**entry, **entry["metrics"], **usage, "kind": "interaction"})
+            writer.writerow({**entry, **entry["metrics"], **usage, "kind": "interaction",
+                             "user_emotion": entry["interpretation"]["emotion"], "gesture_id": entry["gesture"]["id"]})
         for entry in data["playback"]:
             turn = turns[entry["interaction_id"]]
-            writer.writerow({**entry, "kind": "playback", "condition": turn.get("condition", "C")})
+            writer.writerow({**entry, "kind": "playback", "condition": turn.get("condition", "C"),
+                             "gesture_id": turn["gesture"]["id"]})
         return Response(output.getvalue(), media_type="text/csv", headers={
             "Content-Disposition": 'attachment; filename="emora-session.csv"',
         })

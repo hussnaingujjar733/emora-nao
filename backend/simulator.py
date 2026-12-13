@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .store import EventStore
 
 # These IDs have explicit Webots clips. Physical approval remains separate.
-WEBOTS_GESTURES = frozenset({"NEUTRAL_01", "JOY_01", "CONCERN_01"})
+WEBOTS_GESTURES = frozenset({"NEUTRAL_01", "JOY_01", "CONCERN_01", "SURPRISE_01", "EXCITEMENT_01"})
 
 
 class QueuePlayback(BaseModel):

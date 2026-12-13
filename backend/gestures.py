@@ -2,13 +2,13 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from .affect import Emotion
+from .affect import Expression
 
 
 class Gesture(BaseModel):
     model_config = ConfigDict(frozen=True)
     id: str
-    expression: Emotion
+    expression: Expression
     duration_ms: int
     approval: Literal["browser_visual"] = "browser_visual"
     physical_approved: Literal[False] = False
@@ -16,10 +16,10 @@ class Gesture(BaseModel):
 
 
 REGISTRY = {
-    f"{emotion.value.upper()}_01": Gesture(
-        id=f"{emotion.value.upper()}_01", expression=emotion, duration_ms=duration
+    f"{expression.value.upper()}_01": Gesture(
+        id=f"{expression.value.upper()}_01", expression=expression, duration_ms=duration
     )
-    for emotion, duration in zip(Emotion, (600, 1450, 1200, 1300, 950, 1600), strict=True)
+    for expression, duration in zip(Expression, (600, 1450, 1200, 1300, 950, 1600), strict=True)
 }
 
 

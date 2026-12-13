@@ -81,3 +81,29 @@ def test_local_model_rejects_invalid_reply_and_recovers(tmp_path):
         assert fallback["metrics"]["usage"]["input_tokens"] == 30
         recovered = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
         assert recovered["provider"] == "local_model" and recovered["model"] == ALIAS
+
+
+def test_local_policy_keeps_self_reported_affect_and_avoids_first_person_echo(tmp_path):
+    responses = iter([
+        completion(reply="Maybe you are happy.", uncertain=True),
+        completion(reply="I passed my exam! I'm so happy for you."),
+    ])
+
+    def respond(request):
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": ALIAS}]})
+        return next(responses)
+
+    adapter = LocalModelProvider(httpx.AsyncClient(base_url="http://127.0.0.1:19091/v1/",
+                                                   transport=httpx.MockTransport(respond)), ALIAS)
+    with TestClient(create_app(tmp_path / "emotion.sqlite3", model_provider=adapter)) as client:
+        anger = client.post("/api/interactions", json={"text": "I'm angry that I failed again."}).json()
+        assert anger["provider"] == "local_model_policy_override"
+        assert anger["interpretation"]["emotion"] == "anger"
+        assert not anger["interpretation"]["uncertain"]
+        assert anger["gesture"]["id"] == "CONCERN_01"
+        assert "you're angry" in anger["reply"]
+        joy = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+        assert joy["provider"] == "local_model_policy_override"
+        assert joy["reply"].startswith("That's wonderful news!")
+        assert joy["gesture"]["id"] == "JOY_01"

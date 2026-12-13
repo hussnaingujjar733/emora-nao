@@ -12,6 +12,8 @@ CLIPS = {
     "NEUTRAL_01": (640, {}),
     "JOY_01": (1440, {"LShoulderPitch": -0.6, "RShoulderPitch": -0.6, "HeadPitch": -0.12}),
     "CONCERN_01": (1280, {"LShoulderPitch": -0.24, "RShoulderPitch": -0.24, "HeadPitch": 0.16}),
+    "SURPRISE_01": (960, {"LShoulderPitch": -0.30, "RShoulderPitch": -0.30, "HeadPitch": -0.26}),
+    "EXCITEMENT_01": (1600, {"LShoulderPitch": -0.72, "RShoulderPitch": -0.40, "HeadPitch": -0.08}),
 }
 REST = {"LShoulderPitch": 1.36, "RShoulderPitch": 1.36, "HeadPitch": 0.0}
 
