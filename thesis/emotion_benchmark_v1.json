@@ -1,0 +1,50 @@
+{
+  "profile_id": "nao-expression-benchmark-v1",
+  "model": "qwen3-0.6b-q4_k_m",
+  "cases": [
+    {"id":"n01","text":"The meeting is at three on Thursday.","emotion":"neutral","expression":"neutral"},
+    {"id":"n02","text":"My student card is in the blue folder.","emotion":"neutral","expression":"neutral"},
+    {"id":"n03","text":"Can you remind me what time the lab opens?","emotion":"neutral","expression":"neutral"},
+    {"id":"n04","text":"I use the same bus every morning.","emotion":"neutral","expression":"neutral"},
+    {"id":"n05","text":"I’m not excited about tomorrow.","emotion":"neutral","expression":"neutral","clarification":true},
+    {"id":"n06","text":"I’m worried and excited at the same time.","emotion":"neutral","expression":"neutral","clarification":true},
+    {"id":"n07","text":"Maybe. I don’t know how I feel about it.","emotion":"neutral","expression":"neutral","clarification":true},
+    {"id":"n08","text":"Great, I failed the driving test again.","emotion":"neutral","expression":"neutral","clarification":true},
+
+    {"id":"j01","text":"I’m happy that my friend is moving back.","emotion":"joy","expression":"joy"},
+    {"id":"j02","text":"I’m delighted with how our exhibition turned out.","emotion":"joy","expression":"joy"},
+    {"id":"j03","text":"Our team won the final. We worked so hard for this!","emotion":"joy","expression":"joy"},
+    {"id":"j04","text":"They accepted my proposal. I’ve been smiling all morning.","emotion":"joy","expression":"joy"},
+    {"id":"j05","text":"I’m relieved that the tests came back normal.","emotion":"relief","expression":"joy"},
+    {"id":"j06","text":"What a relief. The missing file was on my backup drive.","emotion":"relief","expression":"joy"},
+    {"id":"j07","text":"The payment went through. Now I can finally breathe again.","emotion":"relief","expression":"joy"},
+    {"id":"j08","context":["I failed the first attempt."],"text":"Actually, I’m relieved they’re letting me try again.","emotion":"relief","expression":"joy","repair":true},
+
+    {"id":"c01","text":"I feel sad about leaving my friends behind.","emotion":"sadness","expression":"concern"},
+    {"id":"c02","text":"My dog died last week. I miss hearing him at the door.","emotion":"sadness","expression":"concern"},
+    {"id":"c03","text":"I’m worried I won’t finish before the deadline.","emotion":"concern","expression":"concern"},
+    {"id":"c04","text":"I’m scared of what the doctor might find.","emotion":"fear","expression":"concern"},
+    {"id":"c05","text":"I’m angry that they cancelled it without telling me.","emotion":"anger","expression":"concern"},
+    {"id":"c06","text":"I’m frustrated that I have to redo the whole form.","emotion":"frustration","expression":"concern"},
+    {"id":"c07","text":"This form has sent me back to page one three times. I’m fed up.","emotion":"frustration","expression":"concern"},
+    {"id":"c08","context":["I’m angry about the schedule."],"text":"Actually, I’m afraid I won’t get to see my family.","emotion":"fear","expression":"concern","repair":true},
+
+    {"id":"s01","text":"I’m surprised by the decision.","emotion":"surprise","expression":"surprise"},
+    {"id":"s02","text":"I’m shocked that they changed the date overnight.","emotion":"surprise","expression":"surprise"},
+    {"id":"s03","text":"That was a completely unexpected result.","emotion":"surprise","expression":"surprise"},
+    {"id":"s04","text":"Wait, the results came out a whole month early?","emotion":"surprise","expression":"surprise"},
+    {"id":"s05","text":"I didn’t see that coming. The professor joined our game.","emotion":"surprise","expression":"surprise"},
+    {"id":"s06","text":"I had no idea my neighbour played the piano.","emotion":"surprise","expression":"surprise"},
+    {"id":"s07","text":"The robot answered in rhyme. Where did that come from?","emotion":"surprise","expression":"surprise"},
+    {"id":"s08","text":"I opened the door and everyone from my class was there!","emotion":"surprise","expression":"surprise"},
+
+    {"id":"e01","text":"I’m excited to start my internship.","emotion":"excitement","expression":"excitement"},
+    {"id":"e02","text":"I’m thrilled about our first rehearsal.","emotion":"excitement","expression":"excitement"},
+    {"id":"e03","text":"I can’t wait to show my team the prototype.","emotion":"excitement","expression":"excitement"},
+    {"id":"e04","text":"Only two nights until the concert. I keep checking the countdown!","emotion":"excitement","expression":"excitement"},
+    {"id":"e05","text":"Tomorrow is launch day! I’ve already laid everything out.","emotion":"excitement","expression":"excitement"},
+    {"id":"e06","text":"I’ve been counting the hours until our trip starts!","emotion":"excitement","expression":"excitement"},
+    {"id":"e07","text":"The tickets are here! I’m ready to jump on that train.","emotion":"excitement","expression":"excitement"},
+    {"id":"e08","text":"We get to present on the main stage tomorrow! I’ve wanted this all year.","emotion":"excitement","expression":"excitement"}
+  ]
+}

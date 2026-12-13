@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
+import { instrumentSpeech, linkedPlayback, playCombined, readJson as data } from './research-playback.mjs';
 
 const { values } = parseArgs({ options: {
   url: { type: 'string', default: 'http://127.0.0.1:3000' },
@@ -19,28 +20,15 @@ const neutral = { gesture: 'NEUTRAL_01', clarification: false, repair: false };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-angle=swiftshader'] });
 const observations = [];
 
-async function data(response) {
-  if (!response.ok()) throw new Error(await response.text());
-  return response.json();
-}
-
-async function linkedPlayback(page, turn, job) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const session = await data(await page.request.get('/api/sessions/' + turn.session_id + '/research'));
-    const motion = session.playback.find(item => item.run_id === job.id && item.mode === 'webots');
-    const speech = session.playback.find(item => item.run_id === motion?.speech_run_id && item.mode === 'speech_webots');
-    if (motion && speech) return { motion, speech };
-    await new Promise(resolve => setTimeout(resolve, 200));
-  }
-  throw new Error('Linked playback records were not saved.');
-}
-
 async function runCondition(page, lab, scenario, condition, order) {
   const name = condition === 'B' ? 'B · Neutral' : 'C · Adaptive';
-  const simulator = page.getByRole('region', { name: 'Webots NAO' });
+  const showAvatar = page.getByRole('button', { name: 'Show browser avatar' });
+  const showLive = page.getByRole('button', { name: 'Show live Webots' });
   await lab.getByRole('button', { name }).click();
   for (const [step, adaptive] of scenario.expected_adaptive.entries()) {
     if (step) await lab.getByRole('button', { name: 'Load next prompt' }).click();
+    // Suppress the standalone clip that follows a text turn in the live view.
+    if (await showAvatar.isVisible()) await showAvatar.click();
     const response = page.waitForResponse(item =>
       new URL(item.url()).pathname === '/api/interactions' && item.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send' }).click();
@@ -54,10 +42,8 @@ async function runCondition(page, lab, scenario, condition, order) {
     assert.equal(turn.metrics.clarification, expected.clarification);
     assert.equal(turn.metrics.repair, expected.repair);
 
-    const queue = page.waitForResponse(item => item.request().method() === 'POST'
-      && new URL(item.url()).pathname.startsWith('/api/simulator/sessions/'));
-    await simulator.getByRole('button', { name: 'Speak and move in Webots' }).click();
-    const job = await data(await queue);
+    if (await showLive.isVisible()) await showLive.click();
+    const job = await playCombined(page, turn);
     const { speech, motion } = await linkedPlayback(page, turn, job);
     assert.equal(speech.outcome, 'completed');
     assert.equal(motion.outcome, 'completed');
@@ -82,12 +68,7 @@ function median(values) {
 
 try {
   const page = await browser.newPage({ baseURL: url.href });
-  await page.addInitScript(() => {
-    speechSynthesis.speak = utterance => {
-      setTimeout(() => utterance.dispatchEvent(new Event('start')), 30);
-      setTimeout(() => utterance.dispatchEvent(new Event('end')), 1000);
-    };
-  });
+  await page.addInitScript(instrumentSpeech);
   const health = await data(await page.request.get('/api/health'));
   assert.equal(health.provider, profile.provider, 'The pilot requires deterministic demo mode.');
   const scenarios = await data(await page.request.get('/api/research/scenarios'));
