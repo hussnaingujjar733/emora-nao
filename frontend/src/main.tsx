@@ -290,9 +290,11 @@ function Studio() {
         <section className="panel robot" aria-labelledby="robot-heading">
           <div className="panel-header">
             <div><h2 id="robot-heading">Robot viewport</h2><p>{liveView ? 'NAO V5 · Webots simulation' : 'Generic humanoid · Browser simulation'}</p></div>
-            {simulator?.browser_view && <button className="secondary" type="button" disabled={handsFree} onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
+            {simulator?.browser_view ? <button className="secondary" type="button" disabled={handsFree} onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
               {liveView ? 'Show browser avatar' : 'Show live Webots'}
-            </button>}
+            </button> : simulator && <a className="secondary live-nao-link"
+              href="https://github.com/hussnaingujjar733/emora-nao/blob/develop/emora-studio/README.md#launch-live-nao-in-codespaces"
+              target="_blank" rel="noreferrer">Launch live NAO in Codespaces</a>}
           </div>
           <div className="scene">{liveView ? <WebotsView /> : <>
             <Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span>

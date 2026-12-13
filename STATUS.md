@@ -35,3 +35,7 @@ An opt-in Qwen3 CPU setup serves B and C through a loopback-only llama.cpp conne
 ## Hands-free voice
 
 Conversation sessions can use silence to finish a voice turn, submit the transcript and speak the reply with the approved gesture. The microphone releases during inference and playback, then reopens after playback. Stop, tab visibility, input errors and playback failures end the automatic loop. The combined profile was exercised in Chromium with prerecorded audio and instrumented speech events. Launching the user's Codespace requires their GitHub account because the current GitHub integration returned HTTP 403 for Codespaces access.
+
+## Live NAO browser launch
+
+The selectable Codespaces configuration runs the pinned Webots and Qwen3 image and forwards Studio on port 7860. Existing Codespaces can run the same launcher from the terminal. The viewport labels the Webots camera after decoding a frame and links to the launch instructions from browser-avatar deployments. The remaining preview milestone is a private Codespaces HTTPS run, followed by the device acceptance checklist.

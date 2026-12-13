@@ -1,0 +1,4 @@
+{
+  "name": "EMORA development",
+  "image": "mcr.microsoft.com/devcontainers/universal:linux"
+}

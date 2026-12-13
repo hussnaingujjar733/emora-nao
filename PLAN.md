@@ -21,4 +21,4 @@ The optional Render Webots deployment profile includes a simulator readiness pro
 
 Use the optional pinned local model profile for a no-paid-API B/C pilot on a computer or Codespace with sufficient resources. Compare repeat runs under the same model, prompts and timing protocol before drawing conclusions about emotional appropriateness or response quality.
 
-Run the hands-free acceptance steps on a user device and check audible playback, silence detection, gesture onset and interruption on a live Codespaces HTTPS session.
+Start the live NAO Codespaces configuration and verify private HTTPS on port 7860. Run the hands-free acceptance steps on a user device and check audible playback, silence detection, gesture onset and interruption in that session.

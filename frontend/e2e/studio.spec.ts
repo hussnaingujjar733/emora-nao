@@ -6,6 +6,8 @@ test('shows demo dialogue, expression, mock execution and correction', async ({ 
   await expect(page.getByText('API online')).toBeVisible();
   await expect(page.getByText('DETERMINISTIC DEMO', { exact: true })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Launch live NAO in Codespaces' }))
+    .toHaveAttribute('href', /README\.md#launch-live-nao-in-codespaces$/);
   const field = page.getByRole('textbox', { name: 'Your message' });
   const reply = page.getByRole('log', { name: 'Conversation transcript' });
   const telemetry = page.getByRole('region', { name: 'Latest interaction metrics' });
@@ -259,7 +261,9 @@ test('shows a live Webots frame and lets the visitor switch to the browser avata
   }));
   await page.goto('/');
   const viewport = page.getByRole('region', { name: 'Robot viewport' });
+  const liveCamera = viewport.getByText('Live Webots camera');
   await expect(viewport.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
+  await expect(liveCamera).toBeVisible();
   await page.request.post(next, { headers });
   await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -271,10 +275,13 @@ test('shows a live Webots frame and lets the visitor switch to the browser avata
   expect((await page.request.post(route, { headers, data: { state: 'started' } })).status()).toBe(204);
   expect((await page.request.post(route, { headers, data: { state: 'completed', simulated_ms: 1440 } })).status()).toBe(204);
   await expect(playback).toContainText('completed');
+  await page.unroute('**/api/simulator/frame.jpg');
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({ contentType: 'image/jpeg', body: 'invalid frame' }));
+  await expect(viewport.getByText('Waiting for the Webots viewport…')).toBeVisible();
+  await expect(liveCamera).toHaveCount(0);
   await viewport.getByRole('button', { name: 'Show browser avatar' }).click();
   await expect(viewport.locator('canvas')).toBeVisible();
-  await page.unroute('**/api/simulator/frame.jpg');
-  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({ status: 503 }));
   await viewport.getByRole('button', { name: 'Show live Webots' }).click();
   await expect(viewport.getByText('Waiting for the Webots viewport…')).toBeVisible();
+  await expect(liveCamera).toHaveCount(0);
 });

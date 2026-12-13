@@ -85,4 +85,4 @@ The Space uses the same temporary demo database. A public Space can share the wo
 
 ### Run the simulator with local AI inference
 
-The separate `webots-local-model` build adds Qwen3 CPU inference for conditions B and C without paid API requests. Use it on a Docker machine or a personal Codespace with sufficient quota. The [local model commands](README.md#real-model-inference-without-paid-api-calls) include both the Docker and native Linux launch paths. The combined workload exceeds Render Free's resources.
+The separate `webots-local-model` build adds Qwen3 CPU inference for conditions B and C without paid API requests. The combined workload exceeds Render Free's resources. Use the [Codespaces launch profile](README.md#launch-live-nao-in-codespaces) for private browser access with sufficient quota, or the [local model commands](README.md#real-model-inference-without-paid-api-calls) on your own Docker or Linux machine.

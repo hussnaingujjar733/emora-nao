@@ -58,11 +58,22 @@ docker build --platform linux/amd64 --build-arg EMORA_BUILD_TARGET=webots-local-
   docker run --rm -p 7860:7860 emora-nao-local
 ```
 
-Open `http://localhost:7860`. In a Codespace on the `develop/emora-studio` branch, paste the command in the terminal and open port **7860** from the **Ports** tab. Select **Port Visibility → Public** only when sharing the example session with others. Look for **LOCAL MODEL ENABLED** and **NAO V5 · Webots simulation**, then start a conversation in B or C and choose **Start hands-free** to talk. The same model receives neutral instructions in B and provisional-affect instructions in C. The existing clarification, correction and approved-gesture policies still apply. The model card in session metrics shows the model identifier, timing and token counts. The reference comparison continues to use fixed deterministic replies so runs can be compared reliably.
+Open `http://localhost:7860` or use the Codespaces instructions below. Look for **LOCAL MODEL ENABLED** and **Live Webots camera**, then start a conversation in B or C and choose **Start hands-free** to talk. The same model receives neutral instructions in B and provisional-affect instructions in C. The existing clarification, correction and approved-gesture policies still apply. The model card in session metrics shows the model identifier, timing and token counts. The reference comparison continues to use fixed deterministic replies so runs can be compared reliably.
 
 For a native Linux Webots installation, run `python simulation/install_local_model.py` once. The installer will print the two paths to pass to `python simulation/launch.py --local-model MODEL_PATH --llama-server RUNNER_PATH`. An existing `llama-server` listening on loopback can also be used by setting `EMORA_LOCAL_MODEL_PORT` and `EMORA_LOCAL_MODEL_ID` to its port and model alias. The adapter verifies the alias and validates each structured response. Failed inference falls back to local rules.
 
 The local model is a small research pilot. Compare its outputs and latency on representative prompts before using them as thesis evidence. The lightweight Render Free image retains its deterministic provider.
+
+### Launch live NAO in Codespaces
+
+- **New Codespace.** On the [Studio development branch](https://github.com/hussnaingujjar733/emora-nao/tree/develop/emora-studio), choose **Code → Codespaces → ⋯ → New with options**. Choose **EMORA Studio · Live NAO** as the dev container configuration and check your available Codespaces quota before creating it. The first launch builds the Webots and local Qwen3 image.
+- **Existing Codespace.** Update the development branch and run `bash .devcontainer/live-nao/start.sh` from the repository root. If the launcher already has a running container, it checks that instance. To rebuild after updating the code, stop it with `docker stop emora-nao-live` and rerun the launcher.
+
+Open **Ports → 7860 → Open in Browser**. Keep the port private for personal use. If it is missing, choose **Forward a Port** and enter `7860`. The launcher prints a ready message after the simulator responds.
+
+Confirm **Live Webots camera** appears. In a new Condition C session, send **I passed my exam!** and check for the approved `JOY_01` job to complete. For microphone permission, audible playback and perceived synchronization, use the [device checklist](BROWSER_ACCEPTANCE.md).
+
+Studio displays the fixed camera from the running Webots world. For the Webots editor and interactive camera controls, launch the desktop workspace using the [simulator guide](simulation/README.md).
 
 ## Tests
 
