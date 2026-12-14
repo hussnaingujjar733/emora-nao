@@ -46,3 +46,15 @@ python simulation/smoke.py --api http://127.0.0.1:8765
 ```
 
 This runs both B and C, waits for all six Webots jobs, and verifies persisted timing and repair records. It makes no paid calls.
+
+## Webots motion profiles
+
+The controller selects `expressive-v2` by default. It runs fixed timed poses for joy, concern, surprise, excitement and sadness. Neutral holds the rest pose. The controller checks that the moving simulated joints reached a portion of the intended excursion and that all controlled joints returned to rest. **Preview NAO gestures** queues one approved clip at a time and leaves research sessions unchanged.
+
+For the gesture timings used by the earlier emotion benchmark and B/C pilot, select `baseline-v1` when you start the launcher. In an existing Codespace, stop the running `emora-nao-live` Docker container first, then launch it with the profile:
+
+```sh
+EMORA_WEBOTS_MOTION_PROFILE=baseline-v1 bash .devcontainer/live-nao/start.sh
+```
+
+Set the same environment variable before the native Python launcher, or pass it as a Docker runtime environment variable. Webots playback exports record the motion profile. The profile applies to the simulated controller for the entire run.

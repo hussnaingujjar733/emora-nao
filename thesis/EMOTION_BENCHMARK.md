@@ -10,6 +10,8 @@ npm --prefix frontend run benchmark:emotion
 
 Set `CHROMIUM_PATH` to an installed Chromium executable to use it instead. Pass `-- --url http://127.0.0.1:17860 --output /path/to/new-run` for another local port and a fresh output directory. The default destination is `frontend/pilot-results/emotion-<timestamp>`. A smoke run can use `-- --limit 2`. JSON records both the attempted and available case counts. The runner requires the pinned local Qwen3 profile and a connected Webots controller with all five approved clips. Run it on a private Studio instance reserved for the benchmark so other sessions cannot queue a motion while a case is running.
 
+Use `EMORA_WEBOTS_MOTION_PROFILE=baseline-v1` when starting Webots to reproduce the motion library used for the reported run. New reports record the active profile so timing measurements from different libraries can be identified.
+
 ## Protocol
 
 The [frozen profile](emotion_benchmark_v1.json) contains 40 original synthetic English prompts, eight for each intended robot expression. It includes direct and indirect expressions, mixed cues, negation, and two corrections with a prior turn. The labels were assigned before the benchmark run. Each case uses a fresh Condition C session. The model receives the conversation text. The runner uses the expected labels only for scoring.

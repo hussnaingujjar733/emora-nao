@@ -14,7 +14,8 @@ fi
 
 if [[ "$(docker container inspect --format '{{.State.Running}}' "$container" 2>/dev/null || true)" != true ]]; then
   docker build --platform linux/amd64 --build-arg EMORA_BUILD_TARGET=webots-local-model --tag "$image" .
-  docker run --detach --rm --name "$container" --publish "127.0.0.1:$port:7860" "$image"
+  docker run --detach --rm --name "$container" --publish "127.0.0.1:$port:7860" \
+    --env EMORA_WEBOTS_MOTION_PROFILE "$image"
 fi
 
 echo 'Waiting for Webots NAO and the Studio camera…'

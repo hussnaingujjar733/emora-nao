@@ -129,3 +129,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - 64 backend tests passed with paid API requests disabled. The new tests exercised the NAOqi worker in a separate process with a fake SDK. They verified the exact read-only calls, identity decoding, the existing gesture approval gate, invalid endpoints, errors and the timeout.
 - The CLI reported a test NAO identity and `movement_enabled: false`. Connection to a lab robot and compatibility with the lab's installed SDK remain unverified. No physical commands ran.
+
+## Expressive Webots motions and gesture previews
+
+- 68 backend tests and the three benchmark metric tests passed. The preview tests exercised the approved gesture allowlist, single active job, cleanup after controller profile changes, and isolation from study playback records. Production TypeScript and Vite built successfully with the existing bundle-size warning.
+- The six previews completed in actual Webots R2025a with the official simulated NAO V5. Controller durations were 640 ms for neutral, 1824 ms for joy, 1760 ms for concern, 1216 ms for surprise, 2208 ms for excitement and 1952 ms for sadness. The camera frames changed during all five expressive previews, and the controller checked simulated motion and return to rest.
+- A typed conversation with the pinned local Qwen3 model selected excitement, completed the Webots job, and exported `expressive-v2` in JSON and CSV. The 390 px Chromium view fit without horizontal overflow. Observer recognition, real microphone and speaker behavior, and physical NAO were outside this check. Paid API calls were disabled.

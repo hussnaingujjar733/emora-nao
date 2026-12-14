@@ -40,6 +40,7 @@ def test_virtual_job_uses_recorded_turn_and_exports_controller_timing(tmp_path, 
         export = client.get(f"/api/sessions/{turn['session_id']}/research").json()
         assert export["playback"][0]["mode"] == "webots"
         assert export["playback"][0]["gesture_end_ms"] == 1440
+        assert export["playback"][0]["motion_profile"] == "baseline-v1"
 
 
 @pytest.mark.parametrize("text,gesture", [
@@ -116,3 +117,51 @@ def test_hosted_readiness_requires_a_live_controller_and_frame(tmp_path, monkeyp
         stale = time.time() - 10
         os.utime(frame, (stale, stale))
         assert client.get(endpoint).status_code == 503
+
+
+def test_webots_previews_use_the_approved_profile_and_leave_session_playback_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
+    auth = {"X-Emora-Simulator-Token": "test-token"}
+    expressive = {**auth, "X-Emora-Motion-Profile": "expressive-v2"}
+    controller = "/api/simulator/controller"
+    previews = "/api/simulator/previews"
+    with TestClient(create_app(tmp_path / "preview.sqlite3")) as client:
+        turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+        session = f"/api/simulator/sessions/{turn['session_id']}"
+        assert client.post(previews, json={"gesture_id": "SADNESS_01"}).status_code == 503
+        client.post(controller + "/next", headers=auth)
+        assert client.post(previews, json={"gesture_id": "SADNESS_01"}).status_code == 422
+        client.post(controller + "/next", headers=expressive)
+        assert "SADNESS_01" in client.get("/api/simulator/status").json()["gesture_ids"]
+        assert client.post(previews, json={"gesture_id": "UNREVIEWED"}).status_code == 422
+        assert client.post(previews, json={"gesture_id": "JOY_01", "angles": [1]}).status_code == 422
+        queued = client.post(previews, json={"gesture_id": "SADNESS_01"})
+        assert queued.status_code == 201
+        job_id = queued.json()["id"]
+        assert client.get(session + "/jobs/" + job_id).status_code == 404
+        assert client.post(session + "/interactions/" + turn["interaction_id"]).status_code == 409
+        assert client.post(controller + "/next", headers=expressive).json() == {
+            "id": job_id, "gesture_id": "SADNESS_01",
+        }
+        finish = controller + "/jobs/" + job_id
+        assert client.post(finish, json={"state": "started"}, headers=auth).status_code == 204
+        report = {"state": "completed", "simulated_ms": 1984}
+        assert client.post(finish, json=report, headers=auth).status_code == 204
+        progress = client.get(previews + "/" + job_id).json()
+        assert progress["motion_profile"] == "expressive-v2"
+        assert progress["state"] == "completed" and progress["simulated_ms"] == 1984
+        export = client.get(f"/api/sessions/{turn['session_id']}/research").json()
+        assert export["playback"] == []
+
+
+def test_preview_is_closed_if_reconnected_controller_cannot_play_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
+    auth = {"X-Emora-Simulator-Token": "test-token"}
+    next_job = "/api/simulator/controller/next"
+    previews = "/api/simulator/previews"
+    with TestClient(create_app(tmp_path / "reconnect.sqlite3")) as client:
+        client.post(next_job, headers={**auth, "X-Emora-Motion-Profile": "expressive-v2"})
+        job = client.post(previews, json={"gesture_id": "SADNESS_01"}).json()
+        assert client.post(next_job, headers=auth).json() is None
+        assert client.get(f"{previews}/{job['id']}").json()["state"] == "error"
+        assert client.post(previews, json={"gesture_id": "JOY_01"}).status_code == 201
