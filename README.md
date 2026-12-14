@@ -109,6 +109,10 @@ The [Webots guide](simulation/README.md) contains the local launcher and a B/C a
 
 With the live Webots camera selected, sending a turn queues its approved clip in the simulator. **Read reply** coordinates the local voice and the supported Webots clip. Use **Show browser avatar** to select browser animation.
 
+## Physical NAO lab handoff
+
+Use the [read-only NAOqi probe](hardware/README.md) to verify a physical robot's identity on the authorized lab network and look up an EMORA gesture ID for the handoff.
+
 ## Repeatable B/C software pilot
 
 With the local Webots launcher running, execute `npm --prefix frontend run pilot`. The runner checks the registered text against the versioned profile, runs both scenarios in both B/C orders and saves a Markdown report plus detailed JSON. Set `CHROMIUM_PATH` to an installed Chromium executable or install the Playwright browser first. See the [pilot runbook](thesis/PILOT_RUNBOOK.md) for reproduction and later live-study gates.

@@ -124,3 +124,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - 54 backend tests, 3 benchmark tests and 20 Chromium tests passed. The TypeScript and production frontend build passed with the existing chunk-size warning. The original 20-turn B/C Webots reference pilot also passed after the runner was corrected to capture the speech-linked clip.
 - The full local Condition C benchmark completed 40 cases through Chromium, the pinned Qwen3 model and native Webots R2025a. The controller completed 40 clips. In 24 cases the completed clip matched the prelabelled robot expression. Robot-expression macro F1 was 0.626. All 40 rows had linked browser and controller playback records, and the runner reported zero execution errors and zero model fallbacks.
 - The browser observed motion start a median 223.5 ms after instrumented speech start. The median server queue-to-start was 144.5 ms. The [benchmark guide](thesis/EMOTION_BENCHMARK.md) links the raw CSV and JSON and specifies the measurement limits. This run used synthetic text, instrumented speech events and zero paid calls.
+
+## Physical NAO lab handoff
+
+- 64 backend tests passed with paid API requests disabled. The new tests exercised the NAOqi worker in a separate process with a fake SDK. They verified the exact read-only calls, identity decoding, the existing gesture approval gate, invalid endpoints, errors and the timeout.
+- The CLI reported a test NAO identity and `movement_enabled: false`. Connection to a lab robot and compatibility with the lab's installed SDK remain unverified. No physical commands ran.

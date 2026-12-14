@@ -47,3 +47,7 @@ Condition C has distinct labels for anger, frustration, fear and relief. Direct 
 ## Labelled emotion benchmark
 
 The standalone benchmark drives Condition C through Chromium against the local Qwen3 and Webots profile. A versioned set of 40 synthetic prompts balances five target robot expressions. The runner records interpretation, selected and completed gesture, clarification, repair and three separate timing clocks. Its CSV and JSON retain errors and model fallbacks. See [the benchmark guide](thesis/EMOTION_BENCHMARK.md) for the software results and validation limits.
+
+## Physical NAO lab handoff
+
+The lab CLI plans a gesture from EMORA's existing registry and reads identity from an explicitly selected NAOqi endpoint. The SDK worker uses a separately selected interpreter. The Studio's simulation remains the verified movement backend. The lab robot check is pending. See the [handoff guide](hardware/README.md).
