@@ -107,7 +107,13 @@ Completed run IDs are kept in this browser (up to 25 per scenario and condition)
 
 The [Webots guide](simulation/README.md) contains the local launcher and a B/C acceptance checklist for the virtual NAO V5. Webots results are included in the exported session timeline.
 
+Use **Preview NAO gestures** below the camera to see the approved motions without sending a message. **Enlarge robot** gives the camera more space. The default motion profile is `expressive-v2`. For the earlier benchmark profile, see the [simulator guide](simulation/README.md#webots-motion-profiles).
+
 With the live Webots camera selected, sending a turn queues its approved clip in the simulator. **Read reply** coordinates the local voice and the supported Webots clip. Use **Show browser avatar** to select browser animation.
+
+## Physical NAO lab handoff
+
+Use the [read-only NAOqi probe](hardware/README.md) to verify a physical robot's identity on the authorized lab network and look up an EMORA gesture ID for the handoff.
 
 ## Repeatable B/C software pilot
 

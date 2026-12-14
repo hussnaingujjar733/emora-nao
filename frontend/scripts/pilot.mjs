@@ -51,6 +51,7 @@ async function runCondition(page, lab, scenario, condition, order) {
     assert.ok(motion.queue_to_start_ms >= 0 && motion.queue_to_start_ms != null);
     observations.push({
       scenario: scenario.id, order, condition, turn: step + 1, gesture: turn.gesture.id,
+      motion_profile: motion.motion_profile ?? 'baseline-v1',
       clarification: turn.metrics.clarification, repair: turn.metrics.repair,
       response_ms: turn.metrics.response_ms, browser_speech_start_ms: speech.speech_start_ms,
       webots_queue_to_start_ms: motion.queue_to_start_ms, webots_duration_simulated_ms: motion.elapsed_ms,

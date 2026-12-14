@@ -30,7 +30,7 @@ function emptyObservation(test) {
     expected_repair: test.repair ?? false, emotion: null, expression: null, gesture: null,
     clarification: null, repair: null, provider: null, model: null, model_failed: null,
     session_id: null, interaction_id: null, speech_run_id: null, webots_job_id: null,
-    speech_outcome: null, webots_outcome: null, completed_gesture: null, response_ms: null,
+    speech_outcome: null, webots_outcome: null, motion_profile: null, completed_gesture: null, response_ms: null,
     browser_speech_to_motion_ms: null, webots_queue_to_start_ms: null, webots_duration_simulated_ms: null,
     error: null,
   };
@@ -53,7 +53,7 @@ async function submit(page, text) {
   return turn;
 }
 
-async function observe(browser, test) {
+async function observe(browser, test, motionProfile) {
   const row = emptyObservation(test);
   let page;
   try {
@@ -81,6 +81,7 @@ async function observe(browser, test) {
       const path = `/api/simulator/sessions/${turn.session_id}/jobs/${job.id}`;
       const result = await readJson(await page.request.get(path, { timeout: 3000 }));
       row.webots_outcome = result.state;
+      row.motion_profile = result.motion_profile ?? "baseline-v1";
       if (result.state === 'completed') {
         row.completed_gesture = result.gesture_id;
         row.webots_duration_simulated_ms = result.simulated_ms;
@@ -94,6 +95,7 @@ async function observe(browser, test) {
       webots_queue_to_start_ms: motion.queue_to_start_ms,
     });
     assert.equal(row.webots_outcome, motion.outcome, 'Controller status and export disagree.');
+    assert.equal(row.motion_profile, motionProfile, 'The controller motion profile changed during the benchmark.');
     assert.equal(speech.outcome, 'completed', 'Combined browser playback did not complete.');
     assert.equal(row.webots_outcome, 'completed', 'Webots motion did not complete.');
     assert.equal(row.completed_gesture, turn.gesture.id, 'Webots reported an unexpected gesture.');
@@ -123,8 +125,9 @@ try {
   await mkdir(dirname(output), { recursive: true });
   await mkdir(output);
   const observations = [];
+  const motionProfile = simulator.motion_profile ?? 'baseline-v1';
   for (const test of cases) {
-    const row = await observe(browser, test);
+    const row = await observe(browser, test, motionProfile);
     observations.push(row);
     console.log(`[${observations.length}/${cases.length}] ${row.case_id} ${row.expression ?? 'unavailable'} ${row.completed_gesture ?? row.error ?? 'incomplete'}`);
   }
@@ -132,7 +135,7 @@ try {
   const report = {
     captured_at: new Date().toISOString(), profile_id: profile.profile_id,
     profile_sha256: createHash('sha256').update(source).digest('hex'),
-    model: profile.model, condition: 'C', browser_version: browser.version(),
+    model: profile.model, condition: 'C', motion_profile: motionProfile, browser_version: browser.version(),
     speech: 'instrumented_browser_events', available_cases: profile.cases.length, summary, observations,
   };
   await writeFile(join(output, 'emotion-benchmark.json'), JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });

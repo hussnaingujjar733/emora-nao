@@ -285,3 +285,39 @@ test('shows a live Webots frame and lets the visitor switch to the browser avata
   await expect(viewport.getByText('Waiting for the Webots viewport…')).toBeVisible();
   await expect(liveCamera).toHaveCount(0);
 });
+
+test('enlarges the live camera and previews sadness without sending a message', async ({ page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
+  const controller = '/api/simulator/controller';
+  await page.request.post(controller + '/next', { headers });
+  await page.route('**/api/simulator/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), browser_view: true } });
+  });
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384"><rect width="640" height="384" fill="#192130"/></svg>',
+  }));
+  await page.goto('/');
+  const viewport = page.getByRole('region', { name: 'Robot viewport' });
+  await expect(viewport.getByText('Live Webots camera')).toBeVisible();
+  await viewport.getByRole('button', { name: 'Enlarge robot' }).click();
+  await expect(viewport.getByRole('button', { name: 'Restore layout' })).toHaveAttribute('aria-pressed', 'true');
+  const controls = viewport.getByRole('group', { name: 'Preview NAO gestures' });
+  const queued = page.waitForResponse(item => new URL(item.url()).pathname === '/api/simulator/previews');
+  await controls.getByRole('button', { name: 'Sadness' }).click();
+  expect((await queued).status()).toBe(201);
+  await expect(controls.getByRole('button', { name: 'Joy' })).toBeDisabled();
+  const job = await (await page.request.post(controller + '/next', { headers })).json();
+  expect(job.gesture_id).toBe('SADNESS_01');
+  const report = controller + '/jobs/' + job.id;
+  expect((await page.request.post(report, { headers, data: { state: 'started' } })).status()).toBe(204);
+  expect((await page.request.post(report, { headers, data: { state: 'completed', simulated_ms: 1984 } })).status()).toBe(204);
+  await expect(viewport.getByRole('status', { name: 'Webots playback' })).toContainText('completed');
+  await expect(controls.getByRole('button', { name: 'Joy' })).toBeEnabled();
+  await expect(viewport.getByText('PREVIEW EXPRESSION', { exact: true })).toBeVisible();
+  await expect(viewport.getByText('SADNESS_01', { exact: true })).toBeVisible();
+  await expect(page.getByText('Start a conversation', { exact: true })).toBeVisible();
+  await viewport.getByRole('button', { name: 'Restore layout' }).click();
+  await expect(viewport.getByRole('button', { name: 'Enlarge robot' })).toHaveAttribute('aria-pressed', 'false');
+});

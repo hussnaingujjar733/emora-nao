@@ -53,6 +53,7 @@ function Studio() {
   const simulator = useWebotsStatus();
   const simulation = useWebotsMotion();
   const [avatar, setAvatar] = useState(false);
+  const [robotFocus, setRobotFocus] = useState(false);
   const liveView = simulator?.browser_view && !avatar;
   const simulatorMoving = Boolean(liveView && simulation.running);
   const playback = usePlayback((sessionId, metric) => {
@@ -266,6 +267,8 @@ function Studio() {
     else playback.play(latest, true, voice, webots ?? voiceTarget(latest));
   }
 
+  const previewGesture = liveView && simulation.job?.preview ? simulation.job.gesture_id : undefined;
+  const displayedExpression = previewGesture?.split('_')[0]?.toLowerCase() ?? latest?.robot_expression ?? 'neutral';
   const metrics = latest?.metrics;
   const mode = modes[provider] ?? modes.deterministic_demo;
   const handsFreeSupported = microphone.supported && playback.supported && typeof AudioContext === 'function';
@@ -278,7 +281,7 @@ function Studio() {
     </header>
     <main>
       <div className="intro setup-entry"><div><h1>Research Studio</h1><p>Human–robot interaction, emotional adaptation and conversational repair.</p></div>
-        <button type="button" className="secondary" disabled={pending || microphone.busy || playback.webotsActive || handsFree}
+        <button type="button" className="secondary" disabled={pending || microphone.busy || simulation.running || playback.webotsActive || handsFree}
           onClick={() => { playback.cancel(); setSetupCheck(true); }}>Check my setup</button>
       </div>
       {setupCheck && <SetupCheck voice={voice}
@@ -286,24 +289,35 @@ function Studio() {
       <nav className="studio-nav" aria-label="Studio sections">
         <a href="#interaction">Live interaction</a><a href="#experiments">Experiment Studio</a><a href="#telemetry">Session metrics</a>
       </nav>
-      <div className="workspace" id="interaction">
+      <div className={robotFocus ? "workspace workspace--robot-focus" : "workspace"} id="interaction">
         <section className="panel robot" aria-labelledby="robot-heading">
           <div className="panel-header">
             <div><h2 id="robot-heading">Robot viewport</h2><p>{liveView ? 'NAO V5 · Webots simulation' : 'Generic humanoid · Browser simulation'}</p></div>
-            {simulator?.browser_view ? <button className="secondary" type="button" disabled={handsFree} onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
-              {liveView ? 'Show browser avatar' : 'Show live Webots'}
-            </button> : simulator && <a className="secondary live-nao-link"
-              href="https://github.com/hussnaingujjar733/emora-nao/blob/develop/emora-studio/README.md#launch-live-nao-in-codespaces"
-              target="_blank" rel="noreferrer">Launch live NAO in Codespaces</a>}
+            <div className="viewport-actions">
+              {simulator?.browser_view ? <>
+                <button className="secondary" type="button" aria-pressed={robotFocus}
+                  onClick={() => setRobotFocus(!robotFocus)}>{robotFocus ? 'Restore layout' : 'Enlarge robot'}</button>
+                <button className="secondary" type="button" disabled={handsFree || simulation.running}
+                  onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
+                  {liveView ? 'Show browser avatar' : 'Show live Webots'}
+                </button>
+              </> : simulator && <a className="secondary live-nao-link"
+                href="https://github.com/hussnaingujjar733/emora-nao/blob/develop/emora-studio/README.md#launch-live-nao-in-codespaces"
+                target="_blank" rel="noreferrer">Launch live NAO in Codespaces</a>}
+            </div>
           </div>
+          {simulator?.enabled && <VirtualNao turn={latest} status={simulator} simulation={simulation} synced={playback.webotsActive}
+            speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy && !handsFree}
+            manualDisabled={handsFree || pending || microphone.busy || playback.speaking || setupCheck}
+            showPreviews={Boolean(liveView && !pilot)}
+            onSpeak={playReply} onStop={() => playback.cancel()} />}
           <div className="scene">{liveView ? <WebotsView /> : <>
             <Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span>
           </>}</div>
-          <div className="robot-footer"><div><span>EXPRESSION</span><strong>{latest?.robot_expression ?? 'neutral'}</strong></div><div><span>APPROVED VISUAL GESTURE</span><code>{latest?.gesture.id ?? 'NEUTRAL_01'}</code></div></div>
-          {simulator?.enabled && <VirtualNao turn={latest} status={simulator} simulation={simulation} synced={playback.webotsActive}
-            speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy && !handsFree}
-            manualDisabled={handsFree}
-            onSpeak={playReply} onStop={() => playback.cancel()} />}
+          <div className="robot-footer">
+            <div><span>{previewGesture ? 'PREVIEW EXPRESSION' : 'ROBOT EXPRESSION'}</span><strong>{displayedExpression}</strong></div>
+            <div><span>APPROVED VISUAL GESTURE</span><code>{previewGesture ?? latest?.gesture.id ?? 'NEUTRAL_01'}</code></div>
+          </div>
         </section>
         <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
