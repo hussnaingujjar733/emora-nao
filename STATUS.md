@@ -55,3 +55,7 @@ The lab CLI plans a gesture from EMORA's existing registry and reads identity fr
 ## Expressive Webots motions and gesture previews
 
 The live camera has an enlarged layout and one-click previews for the supported fixed Webots clips. The default expressive motion profile uses staged poses for joy, concern, surprise, excitement and sadness. The baseline profile reproduces the original controller motions. Motion profile is reported in session and benchmark exports. Preview jobs use the simulator queue independently of study sessions.
+
+## Interactive Webots camera
+
+Studio can orbit, tilt and zoom the separate camera observer in the Webots NAO V5 world, with three presets and an exact reset to the original view. The camera is shared by viewers of the same simulator instance. Chromium verified the controls with native Webots frames and an approved Joy clip. Production previews use Webots-rendered JPEG frames. Browser-side Webots rendering remains pending.

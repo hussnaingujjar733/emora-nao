@@ -24,3 +24,5 @@ Use the optional pinned local model profile for a no-paid-API B/C pilot on a com
 Start the live NAO Codespaces configuration and verify private HTTPS on port 7860. Run the hands-free acceptance steps on a user device and check audible playback, silence detection, gesture onset and interruption in that session.
 
 The labelled emotion benchmark measures agreement and motion delivery using local Qwen3, Chromium and Webots. Use a separate development set to refine interpretation, then compare the frozen text baseline with a voice-prosody prototype on labelled spoken inputs. Build matched neutral and expressive replays before an approved observer study.
+
+The Studio can reposition the real Webots observer camera from Chromium. If browser-side rendering is needed for the study, verify that the pinned R2025a renderer loads from the intended Codespaces origin before comparing client-side interaction and rendering latency to the existing Webots camera feed.

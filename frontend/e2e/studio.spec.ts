@@ -321,3 +321,38 @@ test('enlarges the live camera and previews sadness without sending a message', 
   await viewport.getByRole('button', { name: 'Restore layout' }).click();
   await expect(viewport.getByRole('button', { name: 'Enlarge robot' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('changes the live Webots camera and restores its default view', async ({ page }) => {
+  await page.route('**/api/simulator/status', route =>
+    route.fulfill({ json: { enabled: true, connected: true, gesture_ids: [], browser_view: true, camera_controls: true } }));
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384"><rect width="640" height="384" fill="#192130"/></svg>',
+  }));
+  let camera: { view: { yaw: number; pitch: number; zoom: number } | null } = { view: null };
+  let fail = true;
+  await page.route('**/api/simulator/camera', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: camera });
+    if (fail) return route.fulfill({ status: 503 });
+    camera = route.request().postDataJSON();
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto('/');
+  const controls = page.getByRole('group', { name: 'Webots camera' });
+  await controls.getByRole('button', { name: 'Close-up' }).click();
+  await expect(controls.getByRole('status')).toContainText('Could not move the Webots camera');
+  fail = false;
+  await controls.getByRole('button', { name: 'Front' }).click();
+  await expect.poll(() => camera.view).toEqual({ yaw: 0, pitch: 10, zoom: 1 });
+  await expect(controls.getByRole('status')).toHaveCount(0);
+  await controls.getByRole('slider', { name: 'Orbit angle' }).press('ArrowRight');
+  await controls.getByRole('slider', { name: 'Zoom' }).press('ArrowRight');
+  await expect.poll(() => camera.view).toEqual({ yaw: 1, pitch: 10, zoom: 1.05 });
+  await page.reload();
+  await expect(controls.getByRole('slider', { name: 'Zoom' })).toHaveValue('1.05');
+  await controls.getByRole('button', { name: 'Three-quarter' }).click();
+  await expect.poll(() => camera.view).toBeNull();
+  await expect(page.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show browser avatar' }).click();
+  await expect(controls).toHaveCount(0);
+});

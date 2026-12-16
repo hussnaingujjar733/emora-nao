@@ -172,3 +172,9 @@ dd { margin:0; font-size:14px; font-weight:650; }
   border-color: var(--mint);
   color: var(--mint);
 }
+
+.camera-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:8px 18px; border-bottom:1px solid var(--line); }
+.camera-presets, .camera-sliders { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.camera-sliders label { display:flex; align-items:center; gap:4px; color:var(--muted); font-size:11px; }
+.camera-sliders input { width:68px; padding:0; accent-color:var(--mint); }
+.camera-controls p { flex-basis:100%; font-size:12px; }

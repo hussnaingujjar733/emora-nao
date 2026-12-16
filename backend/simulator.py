@@ -31,6 +31,18 @@ class GesturePreview(BaseModel):
     gesture_id: str = Field(max_length=32)
 
 
+class CameraView(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    yaw: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    pitch: float = Field(ge=0, le=55, allow_inf_nan=False)
+    zoom: float = Field(ge=0.75, le=1.65, allow_inf_nan=False)
+
+
+class CameraUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    view: CameraView | None
+
+
 class SimulatorEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state: Literal["started", "completed", "error"]
@@ -71,6 +83,14 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     def controller_connected():
         return last_poll is not None and time.monotonic() - last_poll < 5
 
+    def camera_available():
+        return bool(token and frame_dir and (frame_dir / "camera.ready").is_file())
+
+    def camera_path() -> Path:
+        if not camera_available():
+            raise HTTPException(503, "Start the Webots camera controller first.")
+        return frame_dir / "camera.json"
+
     @router.get("/status")
     def status():
         with lock:
@@ -78,7 +98,7 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             return {"enabled": bool(token), "connected": controller_connected(),
                     "gesture_ids": sorted(GESTURES_BY_PROFILE[motion_profile]),
                     "motion_profile": motion_profile,
-                    "browser_view": frame_dir is not None}
+                    "browser_view": frame_dir is not None, "camera_controls": camera_available()}
 
     def read_frame():
         if frame_dir is None:
@@ -107,6 +127,27 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     @router.get("/frame.jpg")
     def frame():
         return Response(read_frame(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @router.get("/camera", response_model=CameraUpdate)
+    def camera_view():
+        path = camera_path()
+        try:
+            return CameraUpdate.model_validate_json(path.read_bytes())
+        except FileNotFoundError:
+            return CameraUpdate(view=None)
+        except (OSError, ValueError):
+            raise HTTPException(503, "Could not read the Webots camera view.") from None
+
+    @router.put("/camera", status_code=204)
+    def set_camera_view(payload: CameraUpdate):
+        with lock:
+            path = camera_path()
+            pending = path.with_suffix(".pending")
+            try:
+                pending.write_text(payload.model_dump_json(), encoding="utf-8")
+                pending.replace(path)
+            except OSError:
+                raise HTTPException(503, "Could not update the Webots camera view.") from None
 
     def check_available():
         expire()

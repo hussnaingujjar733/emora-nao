@@ -73,7 +73,7 @@ Open **Ports → 7860 → Open in Browser**. Keep the port private for personal 
 
 Confirm **Live Webots camera** appears. In a new Condition C session, send **I passed my exam!** and check for the approved `JOY_01` job to complete. For microphone permission, audible playback and perceived synchronization, use the [device checklist](BROWSER_ACCEPTANCE.md).
 
-Studio displays the fixed camera from the running Webots world. For the Webots editor and interactive camera controls, launch the desktop workspace using the [simulator guide](simulation/README.md).
+Use **Front**, **Three-quarter** or **Close-up** to frame the simulated NAO, or adjust **Orbit angle**, **Tilt** and **Zoom**. These controls move the shared camera in the running Webots world. Select **Three-quarter** to restore the original camera before a study rehearsal. The desktop workspace provides the full Webots editor. [Simulator guide](simulation/README.md)
 
 ## Tests
 

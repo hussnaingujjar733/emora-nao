@@ -165,3 +165,22 @@ def test_preview_is_closed_if_reconnected_controller_cannot_play_it(tmp_path, mo
         assert client.post(next_job, headers=auth).json() is None
         assert client.get(f"{previews}/{job['id']}").json()["state"] == "error"
         assert client.post(previews, json={"gesture_id": "JOY_01"}).status_code == 201
+
+
+def test_webots_camera_accepts_bounded_views_only_when_the_camera_is_enabled(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
+    monkeypatch.setenv("EMORA_SIMULATOR_VIEW_DIR", str(tmp_path))
+    endpoint = "/api/simulator/camera"
+    view = {"yaw": -180, "pitch": 55, "zoom": 1.65}
+    with TestClient(create_app(tmp_path / "camera.sqlite3")) as client:
+        assert client.get(endpoint).status_code == 503
+        assert client.put(endpoint, json={"view": view}).status_code == 503
+        (tmp_path / "camera.ready").touch()
+        assert client.get("/api/simulator/status").json()["camera_controls"]
+        assert client.get(endpoint).json() == {"view": None}
+        assert client.put(endpoint, json={"view": view}).status_code == 204
+        for rejected in ({"yaw": 181}, {"pitch": -1}, {"zoom": 2}, {"zoom": "1"}, {"joints": [0.2]}):
+            assert client.put(endpoint, json={"view": {**view, **rejected}}).status_code == 422
+        assert client.get(endpoint).json() == {"view": view}
+        assert client.put(endpoint, json={"view": None}).status_code == 204
+        assert client.get(endpoint).json() == {"view": None}
