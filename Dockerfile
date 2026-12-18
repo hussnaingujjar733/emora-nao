@@ -37,7 +37,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
         libxrender1 libxslt1.1 xvfb \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -m 1777 /tmp/.X11-unix
-RUN curl -fsSL --retry 2 -o /tmp/webots.deb \
+RUN curl --http1.1 -fsSL --retry 4 --retry-all-errors -o /tmp/webots.deb \
       https://github.com/cyberbotics/webots/releases/download/R2025a/webots_2025a_amd64.deb \
     && echo '6253d58c9b625a83ed7b62cd85a640fd0542d441c48d633a60932208b40b0657  /tmp/webots.deb' | sha256sum -c - \
     && dpkg-deb -x /tmp/webots.deb /tmp/webots-package \
@@ -57,7 +57,12 @@ CMD ["python", "simulation/launch.py", "--serve", "--virtual-display"]
 
 FROM webots AS webots-local-model
 USER root
-RUN python simulation/install_local_model.py --directory /opt/emora-local-model \
+RUN --mount=type=cache,target=/var/cache/emora-local-model,sharing=locked \
+    python simulation/install_local_model.py --directory /var/cache/emora-local-model \
+    && install -d /opt/emora-local-model \
+    && cp -a /var/cache/emora-local-model/qwen3-0.6b-q4_k_m.gguf \
+        /var/cache/emora-local-model/Qwen3-LICENSE.txt \
+        /var/cache/emora-local-model/llama-b13171 /opt/emora-local-model/ \
     && chmod -R a+rX /opt/emora-local-model
 USER emora
 CMD ["python", "simulation/launch.py", "--serve", "--virtual-display", "--local-model", "/opt/emora-local-model/qwen3-0.6b-q4_k_m.gguf", "--llama-server", "/opt/emora-local-model/llama-b13171/llama-server"]

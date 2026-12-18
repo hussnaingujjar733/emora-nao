@@ -43,6 +43,7 @@ Robot {
   translation 1.096 1.220 0.650
   rotation 0.110049 0.047986 -0.992767 2.324507
   name "Studio observer"
+  supervisor TRUE
   controller "emora_view"
   children [
     Camera {

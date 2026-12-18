@@ -6,6 +6,7 @@ import platform
 import tarfile
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 MODEL = "qwen3-0.6b-q4_k_m.gguf"
@@ -23,6 +24,7 @@ def sha256(path: Path) -> str:
 def download(request: Request, path: Path, expected: str) -> None:
     if path.is_file() and sha256(path) == expected:
         return
+    print(f"Downloading {path.name}", flush=True)
     temporary = NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", delete=False)
     partial = Path(temporary.name)
     try:
@@ -36,6 +38,22 @@ def download(request: Request, path: Path, expected: str) -> None:
         partial.replace(path)
     finally:
         partial.unlink(missing_ok=True)
+
+
+def download_model_asset(path: Path, digest: str) -> None:
+    repo = "ai/qwen3"
+    for attempt in range(2):
+        with urlopen(f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull",
+                     timeout=15) as response:
+            token = json.load(response)["token"]
+        asset = Request(f"https://registry-1.docker.io/v2/{repo}/blobs/sha256:{digest}")
+        asset.add_unredirected_header("Authorization", "Bearer " + token)
+        try:
+            download(asset, path, digest)
+            return
+        except HTTPError as error:
+            if error.code != 401 or attempt == 1:
+                raise RuntimeError(f"Could not download {path.name} (HTTP {error.code}).") from error
 
 
 def main() -> None:
@@ -55,16 +73,9 @@ def main() -> None:
 
     weights = directory / MODEL
     assets = [(weights, MODEL_DIGEST), (directory / "Qwen3-LICENSE.txt", LICENSE_DIGEST)]
-    missing = [(path, digest) for path, digest in assets if not path.is_file() or sha256(path) != digest]
-    if missing:
-        repo = "ai/qwen3"
-        with urlopen(f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull",
-                     timeout=15) as response:
-            token = json.load(response)["token"]
-        for path, digest in missing:
-            asset = Request(f"https://registry-1.docker.io/v2/{repo}/blobs/sha256:{digest}")
-            asset.add_unredirected_header("Authorization", "Bearer " + token)
-            download(asset, path, digest)
+    for path, digest in assets:
+        if not path.is_file() or sha256(path) != digest:
+            download_model_asset(path, digest)
     print(f"Model: {directory / MODEL}")
     print(f"Runner: {directory / 'llama-b13171/llama-server'}")
 

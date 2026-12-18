@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export type WebotsCue = { session_id: string; interaction_id: string; gesture: { id: string } };
-export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[]; browser_view?: boolean; motion_profile?: string };
+export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[]; browser_view?: boolean; camera_controls?: boolean; motion_profile?: string };
 export type WebotsJob = {
   id: string;
   state: 'queued' | 'claimed' | 'started' | 'completed' | 'error';

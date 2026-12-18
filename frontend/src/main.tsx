@@ -1,3 +1,4 @@
+import { WebotsCameraControls } from './WebotsCameraControls';
 import { WebotsView } from './WebotsView';
 import { useWebotsStatus } from './webots';
 import { SetupCheck } from './SetupCheck';
@@ -311,6 +312,7 @@ function Studio() {
             manualDisabled={handsFree || pending || microphone.busy || playback.speaking || setupCheck}
             showPreviews={Boolean(liveView && !pilot)}
             onSpeak={playReply} onStop={() => playback.cancel()} />}
+          {liveView && simulator?.camera_controls && !pilot && <WebotsCameraControls />}
           <div className="scene">{liveView ? <WebotsView /> : <>
             <Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span>
           </>}</div>
