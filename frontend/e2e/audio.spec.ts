@@ -260,3 +260,19 @@ test('exports persisted playback and fixes condition for each session', async ({
   await page.getByRole('button', { name: 'New session' }).click();
   await expect(condition).toBeEnabled();
 });
+
+test('reviews and corrects a spoken turn before sending it to the dialogue', async ({ page }) => {
+  await configureHandsFreeAudio(page);
+  await page.goto('/');
+  await page.getByRole('checkbox', { name: 'Review spoken turns' }).check();
+  await page.getByRole('button', { name: 'Start hands-free' }).click();
+  await expect(page.getByRole('status', { name: 'Hands-free status' })).toHaveText('Review spoken text');
+  const message = page.getByRole('textbox', { name: 'Your message' });
+  await expect(message).toHaveValue('I passed my exam!');
+  await expect(page.getByRole('log')).toContainText('Start a conversation');
+  await message.fill('I failed my exam.');
+  await page.getByRole('button', { name: 'Send transcript' }).click();
+  await expect(page.getByRole('log')).toContainText('I failed my exam.');
+  await expect(page.getByRole('log')).toContainText('sounds disappointing');
+  await expect(page.getByRole('status', { name: 'Hands-free status' })).toHaveText('Speaking reply');
+});

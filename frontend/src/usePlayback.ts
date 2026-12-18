@@ -47,7 +47,7 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
     window.clearTimeout(run.motionTimer);
     if (run.utterance && run.speech) window.speechSynthesis.cancel();
     if (show) {
-      if (run.motion) record(run, run.webots ? 'Webots observation stopped' : 'Gesture cancelled');
+      if (run.motion) record(run, run.webots ? 'Webots stop requested' : 'Gesture cancelled');
       record(run, 'Playback interrupted');
       setMotion(null);
       setSpeaking(false);
@@ -154,7 +154,7 @@ export function usePlayback(persist: (sessionId: string, metric: Metric) => void
         run.webots?.abort();
         run.motion = false;
         setMotion(null);
-        record(run, run.webots ? 'Webots observation stopped' : 'Gesture cancelled');
+        record(run, run.webots ? 'Webots stop requested' : 'Gesture cancelled');
       }
       complete(run);
     }

@@ -74,3 +74,29 @@ def test_missing_ffmpeg_preserves_text_demo(tmp_path, monkeypatch):
         assert upload(client, FIXTURE.read_bytes(), "audio/webm").status_code == 503
         turn = client.post("/api/interactions", json={"text": "I passed my exam!"})
         assert turn.json()["gesture"]["id"] == "JOY_01"
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+def test_configured_whisper_reports_the_engine_and_falls_back(tmp_path, monkeypatch, unavailable):
+    model = tmp_path / "whisper"
+    model.mkdir()
+    (model / "model.bin").touch()
+    monkeypatch.setenv("EMORA_WHISPER_MODEL_DIR", str(model))
+
+    class Whisper:
+        name = "Faster-Whisper"
+
+        def __init__(self, path):
+            assert path == model
+
+        def transcribe(self, pcm):
+            if unavailable:
+                raise RuntimeError("unavailable")
+            return "checked locally"
+
+    monkeypatch.setattr("backend.audio.FasterWhisper", Whisper)
+    with TestClient(create_app(tmp_path / "engine.sqlite3")) as test_client:
+        response = upload(test_client, FIXTURE.read_bytes(), "audio/webm")
+        assert response.status_code == 200
+        assert response.json()["recognizer"] == ("PocketSphinx" if unavailable else "Faster-Whisper")
+        assert response.json()["text"] == ("i passed my exam" if unavailable else "checked locally")

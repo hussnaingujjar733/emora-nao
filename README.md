@@ -39,6 +39,10 @@ Use the [real-browser acceptance checklist](BROWSER_ACCEPTANCE.md) to verify dev
 
 Choose **Start hands-free** in a conversation to send and read one turn at a time. Speak in English and pause briefly to send the turn. The microphone closes during the reply and reopens after playback. **Stop audio** interrupts the current reply. **Stop hands-free** ends automatic capture and playback, while an already submitted turn can still finish as text. If the browser tab goes into the background, hands-free stops. Manual recording remains available for reviewing a transcript before sending it.
 
+Choose **Review spoken turns** before starting hands-free if you want to check each transcript. The microphone stays off during review. Edit and send the transcript to get a spoken reply, or discard it and resume listening.
+
+A native installation can use an existing local Faster-Whisper model snapshot. Install `requirements-whisper.txt`, set `EMORA_WHISPER_MODEL_DIR` to the snapshot directory containing `model.bin` and restart the backend. The API reports the recognizer used. PocketSphinx is the default and handles requests when the optional engine is unavailable. The Docker profiles include PocketSphinx.
+
 ### Offline recognizer benchmark
 
 Run `python -m backend.speech_benchmark tests/fixtures/english.json` for the PocketSphinx baseline. For a side-by-side run, install the optional `requirements-whisper.txt` and add `--whisper-model /path/to/local/faster-whisper-tiny.en` with a trusted local Systran model snapshot. The runner computes normalized word error rate with JiWER and compares repeated CPU recognition times using decoded audio shared by both engines. Decoder I/O and Faster-Whisper model load are outside the timed region. The three synthetic clips are a smoke corpus and cannot estimate real-speech accuracy.
@@ -74,6 +78,12 @@ Open **Ports → 7860 → Open in Browser**. Keep the port private for personal 
 Confirm **Live Webots camera** appears. In a new Condition C session, send **I passed my exam!** and check for the approved `JOY_01` job to complete. For microphone permission, audible playback and perceived synchronization, use the [device checklist](BROWSER_ACCEPTANCE.md).
 
 Use **Front**, **Three-quarter** or **Close-up** to frame the simulated NAO, or adjust **Orbit angle**, **Tilt** and **Zoom**. These controls move the shared camera in the running Webots world. Select **Three-quarter** to restore the original camera before a study rehearsal. The desktop workspace provides the full Webots editor. [Simulator guide](simulation/README.md)
+
+### Motion Studio
+
+Open **Motion Studio** while the expressive Webots controller is connected. The joint inspector lists the simulated motors and displays measured angles where Webots exposes a position sensor. The pose timeline edits the head and shoulders with up to four keyframes, a configurable duration, mirroring and reset. Save custom clips in the current browser and preview them beside the live NAO camera.
+
+**Voice commands** accepts typed or recorded instructions such as “turn your head left,” “raise your right hand,” and “bend your left knee a little.” Review the recorded transcript and choose **Move NAO**, or explicitly select **Run recognized commands**. The optional webcam preview stays in the browser. **Stop motion** requests cancellation and shows when the controller has returned to rest. Operator previews use Webots and run outside the A/B/C comparison.
 
 ## Tests
 

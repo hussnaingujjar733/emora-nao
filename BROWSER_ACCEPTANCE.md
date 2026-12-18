@@ -11,3 +11,10 @@ Use the owner-only HTTPS preview, or localhost if the studio runs on your comput
 7. Interrupt an audible reply with **Stop audio** and check that listening resumes. Then choose **Stop hands-free** and verify capture stays off. Restart hands-free, switch to another tab and check that hands-free ends.
 
 Repeat on available Chrome, Firefox and Safari devices. The browser reports lifecycle timings, which can differ from sound heard through speakers or headphones. Automated Cloud tests use prerecorded virtual microphone input and instrumented speech callbacks. They do not establish device permission prompt behavior, audible playback, perceived synchronization, cross-browser recording, or physical NAO motion.
+
+## Motion Studio on Windows
+
+1. Open **Motion Studio** beside the live Webots camera. Verify that measured and commanded angles appear for **HeadYaw**, then add a second pose, mirror it, save the clip and load it again. Choose **Preview in Webots** and check that NAO performs both poses and returns to rest.
+2. Open **Voice commands**, record “raise your right hand,” stop to transcribe, correct the text if needed, and choose **Move NAO**. Repeat with a head turn and a knee bend and confirm the requested side. Try “don't turn your head left” and confirm that no clip runs.
+3. Start another motion and choose **Stop motion** after it begins. Watch NAO return to rest and confirm the controller reports the stop. Execute a new command to check recovery.
+4. Choose **Show my camera**, test the browser permission prompt and turn the camera off. Return to **Live interaction**, enable **Review spoken turns**, start hands-free and confirm that an edited transcript is the one sent to the dialogue.

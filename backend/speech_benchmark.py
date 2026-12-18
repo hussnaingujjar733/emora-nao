@@ -10,23 +10,7 @@ from time import perf_counter
 
 from jiwer import process_words
 
-from .audio import FORMATS, PocketSphinx, decode_audio
-
-
-class FasterWhisper:
-    def __init__(self, path: Path):
-        import numpy as np
-        from faster_whisper import WhisperModel
-
-        self.numpy = np
-        self.model = WhisperModel(str(path), device="cpu", compute_type="int8",
-                                  local_files_only=True, cpu_threads=2)
-
-    def transcribe(self, pcm: bytes) -> str:
-        audio = self.numpy.frombuffer(pcm, dtype="<i2").astype("float32") / 32768
-        segments, _ = self.model.transcribe(audio, language="en", beam_size=1,
-                                            condition_on_previous_text=False)
-        return " ".join(segment.text.strip() for segment in segments)
+from .audio import FORMATS, FasterWhisper, PocketSphinx, decode_audio
 
 
 def words(text):

@@ -1,4 +1,6 @@
+import math
 import os
+import re
 import time
 from collections import OrderedDict
 from hmac import compare_digest
@@ -8,7 +10,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .store import EventStore
 
@@ -21,6 +23,30 @@ GESTURES_BY_PROFILE = {
 }
 
 
+# Operator actions are separate from emotional gestures and research turns.
+OPERATOR_ACTIONS = {
+    "head": {"left": "LOOK_LEFT", "right": "LOOK_RIGHT"},
+    "hand": {"left": "RAISE_LEFT_HAND", "right": "RAISE_RIGHT_HAND"},
+    "knee": {"left": "BEND_LEFT_KNEE", "right": "BEND_RIGHT_KNEE"},
+}
+COMMAND_PATTERNS = (
+    ("head", r"(?:turn (?:your |the )?head (?:to the )?|look )(left|right)"),
+    ("hand", r"(?:raise|lift) (?:your |the )?(left|right) (?:hand|arm)"),
+    ("knee", r"bend (?:your |the )?(left|right) knee(?: (?:a little|slightly))?"),
+)
+
+
+# These offsets are for human-authored Webots preview clips.
+EDITABLE_AXES = {
+    "HeadYaw": (-0.55, 0.55),
+    "HeadPitch": (-0.24, 0.24),
+    "LShoulderPitch": (-0.55, 0.15),
+    "RShoulderPitch": (-0.55, 0.15),
+    "LShoulderRoll": (-0.12, 0.18),
+    "RShoulderRoll": (-0.18, 0.12),
+}
+
+
 class QueuePlayback(BaseModel):
     model_config = ConfigDict(extra="forbid")
     speech_run_id: UUID | None = None
@@ -29,6 +55,42 @@ class QueuePlayback(BaseModel):
 class GesturePreview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     gesture_id: str = Field(max_length=32)
+
+
+class MotionCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=160)
+
+
+class PosePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    duration_ms: int = Field(ge=1400, le=5000)
+    frames: list[dict[str, float]] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def check_frames(self):
+        if self.duration_ms < 500 * (len(self.frames) + 1):
+            raise ValueError("Allow at least 500 ms between pose keyframes.")
+        for frame in self.frames:
+            for name, angle in frame.items():
+                bounds = EDITABLE_AXES.get(name)
+                if bounds is None or not math.isfinite(angle) or not bounds[0] <= angle <= bounds[1]:
+                    raise ValueError("The pose contains an unsupported joint or angle.")
+        return self
+
+
+class JointReading(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=48)
+    position: float | None = Field(allow_inf_nan=False)
+    target: float | None = Field(allow_inf_nan=False)
+    minimum: float = Field(allow_inf_nan=False)
+    maximum: float = Field(allow_inf_nan=False)
+
+
+class JointSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    joints: list[JointReading] = Field(max_length=96)
 
 
 class CameraView(BaseModel):
@@ -45,7 +107,7 @@ class CameraUpdate(BaseModel):
 
 class SimulatorEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    state: Literal["started", "completed", "error"]
+    state: Literal["started", "completed", "cancelled", "error"]
     simulated_ms: int = Field(default=0, ge=0, le=120000)
 
 
@@ -56,6 +118,7 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     active: UUID | None = None
     last_poll: float | None = None
     motion_profile: MotionProfile = "baseline-v1"
+    joint_snapshot: JointSnapshot | None = None
 
     def authenticate(candidate: str | None):
         if not token or not candidate or not compare_digest(candidate.encode(), token.encode()):
@@ -67,7 +130,7 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             store.save_playback(job["session_id"], {
                 "run_id": str(job["id"]), "interaction_id": str(job["interaction_id"]), "mode": "webots",
                 "outcome": state, "elapsed_ms": simulated_ms, "speech_start_ms": None,
-                "gesture_start_ms": 0 if job["state"] == "started" else None,
+                "gesture_start_ms": 0 if job["queue_to_start_ms"] is not None else None,
                 "gesture_end_ms": simulated_ms if state == "completed" else None,
                 "speech_run_id": str(job["speech_run_id"]) if job["speech_run_id"] else None,
                 "queue_to_start_ms": job["queue_to_start_ms"], "motion_profile": job["motion_profile"],
@@ -98,21 +161,23 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             return {"enabled": bool(token), "connected": controller_connected(),
                     "gesture_ids": sorted(GESTURES_BY_PROFILE[motion_profile]),
                     "motion_profile": motion_profile,
-                    "browser_view": frame_dir is not None, "camera_controls": camera_available()}
+                    "browser_view": frame_dir is not None, "camera_controls": camera_available(),
+                    "motion_tools": motion_profile == "expressive-v2" and joint_snapshot is not None}
 
     def read_frame():
         if frame_dir is None:
             raise HTTPException(404, "Webots browser view is disabled.")
         try:
             with (frame_dir / "latest.jpg").open("rb") as source:
-                if time.time() - os.fstat(source.fileno()).st_mtime > 5:
+                modified = os.fstat(source.fileno())
+                if time.time() - modified.st_mtime > 5:
                     raise HTTPException(503, "Waiting for a fresh Webots frame.")
                 data = source.read(2 * 1024 * 1024 + 1)
         except OSError:
             raise HTTPException(503, "Waiting for a Webots frame.") from None
         if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9") or len(data) > 2 * 1024 * 1024:
             raise HTTPException(503, "Waiting for a complete Webots frame.")
-        return data
+        return data, str(modified.st_mtime_ns)
 
     @router.get("/ready")
     def ready():
@@ -126,7 +191,9 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
 
     @router.get("/frame.jpg")
     def frame():
-        return Response(read_frame(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        data, frame_id = read_frame()
+        return Response(data, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", "X-Webots-Frame": frame_id})
 
     @router.get("/camera", response_model=CameraUpdate)
     def camera_view():
@@ -149,6 +216,13 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             except OSError:
                 raise HTTPException(503, "Could not update the Webots camera view.") from None
 
+    @router.get("/joints", response_model=JointSnapshot)
+    def read_joints():
+        with lock:
+            if joint_snapshot is None or not controller_connected():
+                raise HTTPException(503, "Waiting for Webots joint readings.")
+            return joint_snapshot
+
     def check_available():
         expire()
         if not token or not controller_connected():
@@ -157,14 +231,14 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             raise HTTPException(409, "The simulator is already running a gesture.")
 
     def enqueue(gesture_id: str, *, session_id: UUID | None = None, interaction_id: UUID | None = None,
-                speech_run_id: UUID | None = None):
+                speech_run_id: UUID | None = None, operator: bool = False, pose: PosePreview | None = None):
         nonlocal active
         active = uuid4()
         queued_at = time.monotonic()
         jobs[active] = {"id": active, "session_id": session_id, "interaction_id": interaction_id,
                         "gesture_id": gesture_id, "state": "queued", "simulated_ms": None,
                         "changed_at": queued_at, "queued_at": queued_at, "queue_to_start_ms": None,
-                        "speech_run_id": speech_run_id, "motion_profile": motion_profile}
+                        "speech_run_id": speech_run_id, "motion_profile": motion_profile, "operator": operator, "pose": pose}
         if len(jobs) > 64:
             jobs.popitem(last=False)
         return {"id": active, "state": "queued"}
@@ -190,12 +264,43 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
                 raise HTTPException(422, "This gesture is unavailable in the current Webots motion profile.")
             return enqueue(payload.gesture_id)
 
+    def check_motion_tools():
+        check_available()
+        if motion_profile != "expressive-v2" or joint_snapshot is None:
+            raise HTTPException(503, "Start the Expressive Webots controller first.")
+
+    @router.get("/pose-axes")
+    def pose_axes():
+        return EDITABLE_AXES
+
+    @router.post("/poses", status_code=201)
+    def pose_preview(payload: PosePreview):
+        with lock:
+            check_motion_tools()
+            return enqueue("CUSTOM_POSE", operator=True, pose=payload)
+
+    @router.post("/commands", status_code=201)
+    def command(payload: MotionCommand):
+        phrase = " ".join(payload.text.casefold().strip().rstrip(".!?").split()).removeprefix("please ")
+        for part, pattern in COMMAND_PATTERNS:
+            match = re.fullmatch(pattern, phrase)
+            if match:
+                with lock:
+                    check_motion_tools()
+                    return enqueue(OPERATOR_ACTIONS[part][match[1]], operator=True)
+        raise HTTPException(422, "Name the movement and side. Try ‘turn your head left’, "
+                                 "‘raise your right hand’, or ‘bend your left knee a little’.")
+
+    def scoped_job(job_id: UUID, session_id: UUID | None):
+        expire()
+        job = jobs.get(job_id)
+        if not job or job["session_id"] != session_id:
+            raise HTTPException(404, "Simulator job not found.")
+        return job
+
     def job_progress(job_id: UUID, session_id: UUID | None):
         with lock:
-            expire()
-            job = jobs.get(job_id)
-            if not job or job["session_id"] != session_id:
-                raise HTTPException(404, "Simulator job not found.")
+            job = scoped_job(job_id, session_id)
             return {key: job[key] for key in ("id", "state", "gesture_id", "simulated_ms", "motion_profile")}
 
     @router.get("/sessions/{session_id}/jobs/{job_id}")
@@ -206,23 +311,63 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     def preview_progress(job_id: UUID):
         return job_progress(job_id, None)
 
+    def cancel_job(job_id: UUID, session_id: UUID | None):
+        with lock:
+            job = scoped_job(job_id, session_id)
+            if job["state"] == "queued":
+                finish(job, "cancelled", 0)
+            elif job["state"] in {"claimed", "started"}:
+                job.update(state="cancelling", changed_at=time.monotonic())
+
+    @router.post("/sessions/{session_id}/jobs/{job_id}/cancel", status_code=204)
+    def cancel_session_job(session_id: UUID, job_id: UUID):
+        cancel_job(job_id, session_id)
+
+    @router.post("/previews/{job_id}/cancel", status_code=204)
+    def cancel_preview(job_id: UUID):
+        cancel_job(job_id, None)
+
     @router.post("/controller/next")
-    def next_job(x_emora_simulator_token: str | None = Header(default=None),
+    def next_job(snapshot: JointSnapshot | None = None,
+                 x_emora_simulator_token: str | None = Header(default=None),
                  x_emora_motion_profile: MotionProfile = Header(default="baseline-v1")):
-        nonlocal last_poll, motion_profile
+        nonlocal last_poll, motion_profile, joint_snapshot
         authenticate(x_emora_simulator_token)
         with lock:
             expire()
             last_poll = time.monotonic()
             motion_profile = x_emora_motion_profile
+            joint_snapshot = snapshot
             if active is None or jobs[active]["state"] != "queued":
                 return None
             job = jobs[active]
-            if job["gesture_id"] not in GESTURES_BY_PROFILE[motion_profile]:
+            supported = (motion_profile == "expressive-v2" and snapshot is not None) if job["operator"] else (
+                job["gesture_id"] in GESTURES_BY_PROFILE[motion_profile])
+            if not supported:
                 finish(job, "error", 0)
                 return None
             job.update(state="claimed", changed_at=time.monotonic(), motion_profile=motion_profile)
-            return {"id": active, "gesture_id": job["gesture_id"]}
+            ticket = {"id": active, "gesture_id": job["gesture_id"]}
+            if job["pose"] is not None:
+                ticket["pose"] = job["pose"].model_dump()
+            return ticket
+
+    @router.post("/controller/jobs/{job_id}/heartbeat")
+    def heartbeat(job_id: UUID, snapshot: JointSnapshot,
+                  x_emora_simulator_token: str | None = Header(default=None)):
+        nonlocal last_poll, joint_snapshot
+        authenticate(x_emora_simulator_token)
+        with lock:
+            expire()
+            if active != job_id:
+                return {"continue": False}
+            last_poll = time.monotonic()
+            joint_snapshot = snapshot
+            job = jobs[job_id]
+            if job["state"] in {"claimed", "started"}:
+                job["changed_at"] = last_poll
+                return {"continue": True}
+            return {"continue": False}
 
     @router.post("/controller/jobs/{job_id}", status_code=204)
     def event(job_id: UUID, report: SimulatorEvent, x_emora_simulator_token: str | None = Header(default=None)):
@@ -232,14 +377,22 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             if active != job_id:
                 raise HTTPException(409, "Simulator job is no longer active.")
             job = jobs[job_id]
+            if report.state == "started" and job["state"] == "cancelling":
+                return
             if report.state == "started" and job["state"] == "claimed":
                 now = time.monotonic()
                 job.update(state="started", changed_at=now,
                            queue_to_start_ms=round((now - job["queued_at"]) * 1000))
                 return
-            if (report.state == "error" and job["state"] in {"claimed", "started"}
-                    or report.state == "completed" and job["state"] == "started" and report.simulated_ms > 0):
-                finish(job, report.state, report.simulated_ms)
+            if report.state == "cancelled" and job["state"] == "cancelling":
+                finish(job, "cancelled", report.simulated_ms)
+                return
+            if report.state == "error" and job["state"] in {"claimed", "started", "cancelling"}:
+                finish(job, "error", report.simulated_ms)
+                return
+            if (report.state == "completed" and job["state"] in {"started", "cancelling"}
+                    and job["queue_to_start_ms"] is not None and report.simulated_ms > 0):
+                finish(job, "completed", report.simulated_ms)
                 return
             raise HTTPException(409, "Unexpected simulator event.")
 

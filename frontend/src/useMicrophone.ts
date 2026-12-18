@@ -11,7 +11,7 @@ type Job = {
   detection?: { source: MediaStreamAudioSourceNode; frame: number };
   abort: AbortController;
 };
-type Transcript = { text: string; audio_ms: number; transcription_ms: number };
+type Transcript = { text: string; audio_ms: number; transcription_ms: number; recognizer?: string };
 
 function stopDetection(job: Job) {
   if (!job.detection) return;
@@ -123,7 +123,7 @@ export function useMicrophone(onTranscript: (result: Transcript) => void, record
     try {
       if (context?.state === 'suspended') await context.resume();
       if (active.current !== job) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       job.stream = stream;
       if (active.current !== job) {
         release(job);

@@ -63,3 +63,9 @@ Studio can orbit, tilt and zoom the separate camera observer in the Webots NAO V
 ## Local model downloads on slow connections
 
 The installer now obtains a fresh Docker Hub token for each pinned Qwen asset and retries once after an authorization error. The Docker build caches verified downloads and retries interrupted Webots transfers over HTTP/1.1. The Windows build that reported HTTP 401 still needs a successful rerun on the affected PC.
+
+## Motion Studio and controller-confirmed Stop
+
+The Webots view retains its last decoded image during a frame outage and shows when it is reconnecting. The controller checks for cancellation during a clip and reports its settled outcome. Restricted local tests observed gesture start within 111–121 ms of instrumented speech start across five loops. Perceived synchronization and Windows performance still require the device checklist.
+
+Motion Studio shows the simulator's reported joints, edits and saves head and shoulder keyframes, and previews fixed head, hand and knee commands from text or an editable voice transcript. The optional webcam is a local preview. Hands-free conversation can pause for transcript review. A local Faster-Whisper snapshot is optional, with PocketSphinx available as fallback.

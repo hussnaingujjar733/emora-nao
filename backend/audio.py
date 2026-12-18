@@ -1,7 +1,10 @@
 import asyncio
+import logging
+import os
 import shutil
 import subprocess
 from array import array
+from pathlib import Path
 from time import perf_counter
 from typing import Protocol
 
@@ -12,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_SECONDS = 20
+logger = logging.getLogger(__name__)
 SAMPLE_RATE = 16000
 FORMATS = {"audio/webm": "matroska", "audio/ogg": "ogg", "audio/mp4": "mov", "audio/wav": "wav"}
 
@@ -25,6 +29,8 @@ class Transcriber(Protocol):
 
 
 class PocketSphinx:
+    name = "PocketSphinx"
+
     def transcribe(self, pcm: bytes) -> str:
         decoder = Decoder(loglevel="ERROR")
         decoder.start_utt()
@@ -34,10 +40,28 @@ class PocketSphinx:
         return hypothesis.hypstr.strip() if hypothesis else ""
 
 
+class FasterWhisper:
+    name = "Faster-Whisper"
+
+    def __init__(self, path: Path):
+        import numpy as np
+        from faster_whisper import WhisperModel
+
+        self.numpy = np
+        self.model = WhisperModel(str(path), device="cpu", compute_type="int8",
+                                  local_files_only=True, cpu_threads=2)
+
+    def transcribe(self, pcm: bytes) -> str:
+        audio = self.numpy.frombuffer(pcm, dtype="<i2").astype("float32") / 32768
+        segments, _ = self.model.transcribe(audio, language="en", beam_size=1,
+                                            condition_on_previous_text=False)
+        return " ".join(segment.text.strip() for segment in segments)
+
 class Transcript(BaseModel):
     text: str
     audio_ms: int
     transcription_ms: float
+    recognizer: str
 
 
 def decode_audio(data: bytes, demuxer: str, ffmpeg: str) -> bytes:
@@ -62,9 +86,23 @@ def decode_audio(data: bytes, demuxer: str, ffmpeg: str) -> bytes:
     return result.stdout
 
 
+def configured_recognizer(baseline: PocketSphinx) -> Transcriber:
+    location = os.getenv("EMORA_WHISPER_MODEL_DIR")
+    if location:
+        try:
+            path = Path(location).expanduser().resolve()
+            if not (path / "model.bin").is_file():
+                raise FileNotFoundError("Set EMORA_WHISPER_MODEL_DIR to a local model snapshot.")
+            return FasterWhisper(path)
+        except (ImportError, OSError, RuntimeError, ValueError) as failure:
+            logger.warning("Faster-Whisper could not start (%s). Using PocketSphinx.", type(failure).__name__)
+    return baseline
+
+
 def audio_router(transcriber: Transcriber | None = None) -> APIRouter:
     router = APIRouter()
-    engine = transcriber if transcriber is not None else PocketSphinx()
+    baseline = PocketSphinx()
+    engine = transcriber if transcriber is not None else configured_recognizer(baseline)
     ffmpeg = shutil.which("ffmpeg")
     slot = asyncio.Lock()
 
@@ -92,7 +130,15 @@ def audio_router(transcriber: Transcriber | None = None) -> APIRouter:
         try:
             async with slot:
                 pcm = await run_in_threadpool(decode_audio, bytes(data), FORMATS[mime], ffmpeg)
-                text = await run_in_threadpool(engine.transcribe, pcm)
+                used = engine
+                try:
+                    text = await run_in_threadpool(engine.transcribe, pcm)
+                except (OSError, RuntimeError):
+                    if transcriber is not None or engine is baseline:
+                        raise
+                    logger.warning("Faster-Whisper failed for this request. Using PocketSphinx.")
+                    used = baseline
+                    text = await run_in_threadpool(baseline.transcribe, pcm)
         except InvalidAudio as failure:
             raise HTTPException(422, str(failure)) from None
         except (OSError, RuntimeError):
@@ -100,6 +146,7 @@ def audio_router(transcriber: Transcriber | None = None) -> APIRouter:
         if not text:
             raise HTTPException(422, "No speech recognized. Try recording again.")
         return Transcript(text=text, audio_ms=len(pcm) * 1000 // (2 * SAMPLE_RATE),
-                          transcription_ms=round((perf_counter() - started) * 1000, 1))
+                          transcription_ms=round((perf_counter() - started) * 1000, 1),
+                          recognizer=getattr(used, "name", "Local recognizer"))
 
     return router

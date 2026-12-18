@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type WebotsPlayback } from './usePlayback';
 
-import { playWebots, previewWebots, type WebotsCue, type WebotsJob, type WebotsStatus } from './webots';
+import { playWebots, previewWebots, previewPose, runMotionCommand, type PoseProgram, type WebotsCue, type WebotsJob, type WebotsStatus } from './webots';
 
 type WebotsJobRunner = (signal: AbortSignal, update: (job: WebotsJob) => void) => Promise<WebotsJob>;
 
@@ -20,7 +20,11 @@ export function useWebotsMotion() {
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => {
+    const controller = active.current;
+    active.current = null;
+    controller?.abort();
+  }, []);
 
   async function run(request: WebotsJobRunner, report: (event: 'started') => void, stop: AbortSignal) {
     if (active.current) throw new Error('The simulator is already running a gesture.');
@@ -32,7 +36,7 @@ export function useWebotsMotion() {
     setError('');
     try {
       let sawStart = false;
-      await request(signal, current => {
+      return await request(signal, current => {
         setJob(current);
         if (current.state === 'started' && !sawStart) {
           sawStart = true;
@@ -40,24 +44,23 @@ export function useWebotsMotion() {
         }
       });
     } catch (failure) {
-      if (stop.aborted) {
-        setError('Audio stopped. A queued Webots clip may still finish and return to rest.');
-        setJob(undefined);
-      } else if (!controller.signal.aborted) {
+      if (active.current === controller) {
         setError(failure instanceof Error ? failure.message : 'Could not play in Webots.');
       }
       throw failure;
     } finally {
       if (active.current === controller) {
         active.current = null;
-        if (!controller.signal.aborted) setRunning(false);
+        setRunning(false);
       }
     }
   }
 
   function motion(cue: WebotsCue): WebotsPlayback {
-    return (speechRun, report, stop) =>
-      run((signal, update) => playWebots(cue, speechRun, signal, update), report, stop);
+    return async (speechRun, report, stop) => {
+      const job = await run((signal, update) => playWebots(cue, speechRun, signal, update), report, stop);
+      if (job.state !== 'completed') throw new Error('Webots playback was interrupted.');
+    };
   }
 
   function play(cue: WebotsCue) {
@@ -69,7 +72,19 @@ export function useWebotsMotion() {
       () => {}, new AbortController().signal).catch(() => {});
   }
 
-  return { job, running, error, motion, play, preview };
+  function command(text: string) {
+    return run((signal, update) => runMotionCommand(text, signal, update), () => {}, new AbortController().signal);
+  }
+
+  function pose(program: PoseProgram) {
+    return run((signal, update) => previewPose(program, signal, update), () => {}, new AbortController().signal);
+  }
+
+  function stop() {
+    active.current?.abort();
+  }
+
+  return { job, running, error, motion, play, preview, command, pose, stop };
 }
 
 export function VirtualNao({ turn, status, simulation, speechEnabled, synced, manualDisabled, showPreviews, onSpeak, onStop }: {
@@ -103,6 +118,7 @@ export function VirtualNao({ turn, status, simulation, speechEnabled, synced, ma
         Play in Webots
       </button>
     </>}
+    {running && !synced && <button className="secondary" type="button" onClick={simulation.stop}>Stop motion</button>}
     {status?.connected && turn && !supported && <p>No Webots clip for this gesture.</p>}
     <span role="status" aria-label="Webots playback">{error ||
       (job ? job.state + (job.simulated_ms ? ' · ' + job.simulated_ms + ' ms simulated' : '') : '')}</span>
