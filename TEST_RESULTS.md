@@ -141,3 +141,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - 69 backend tests and 22 Chromium tests passed. The TypeScript and production Vite build passed with the existing bundle-size warning. The camera tests cover bounded inputs, invalid fields, camera availability, keyboard controls, reset, persistence across reload and recovery after an update failure.
 - Native Webots R2025a provided 640 × 384 frames of the simulated NAO V5. Chromium displayed the front, zoomed and rear views. Three-quarter restored the original framing. The layout fit a 390 px viewport. An approved Joy job completed in 1,824 simulated ms while changing the camera angle.
 - An exploratory Webots W3D connection delivered the scene and 61 update frames during a Joy job. Cloud returned HTTP 403 for Cyberbotics renderer assets. The browser-side W3D renderer, the private Codespaces deployment, real microphone and speaker behavior, and physical NAO remain unverified for this change. Paid requests were disabled.
+
+## Windows Docker download recovery
+
+- The Windows log showed the Webots stages completed and Qwen installation failed with HTTP 401 after roughly 16 minutes. Docker Hub reported a 300-second anonymous token lifetime.
+- 71 tests passed, including simulated token expiry between model and license downloads and recovery after an HTTP 401. Docker BuildKit checked the full Dockerfile without warnings.
+- A fresh Linux install downloaded the pinned runner, weights and license and checked their SHA-256 digests. A second install reused the assets. The downloaded runner generated a reply on loopback. Windows Docker Desktop has yet to complete the updated build. Paid API calls were disabled.
