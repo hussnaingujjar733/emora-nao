@@ -184,3 +184,81 @@ def test_webots_camera_accepts_bounded_views_only_when_the_camera_is_enabled(tmp
         assert client.get(endpoint).json() == {"view": view}
         assert client.put(endpoint, json={"view": None}).status_code == 204
         assert client.get(endpoint).json() == {"view": None}
+
+
+@pytest.fixture
+def expressive_controller(monkeypatch, tmp_path):
+    monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
+    headers = {"X-Emora-Simulator-Token": "test-token", "X-Emora-Motion-Profile": "expressive-v2"}
+    reading = {"name": "HeadYaw", "position": 0.1, "target": 0.2, "minimum": -2, "maximum": 2}
+    with TestClient(create_app(tmp_path / "operator.sqlite3")) as client:
+        yield client, headers, {"joints": [reading]}
+
+
+def test_operator_commands_use_a_fixed_registry_and_remain_independent(expressive_controller):
+    client, headers, snapshot = expressive_controller
+    prefix = "/api/simulator"
+    hello, commands = prefix + "/controller/next", prefix + "/commands"
+    assert client.post(hello, json=snapshot).status_code == 403
+    assert client.get(prefix + "/joints").status_code == 503
+    assert client.post(commands, json={"text": "Bend your left knee a little"}).status_code == 503
+    client.post(hello, json=snapshot, headers=headers)
+    assert client.get(prefix + "/joints").json() == snapshot
+    assert client.get(prefix + "/status").json()["motion_tools"]
+    for text in ("Don't turn your head left", "My knee hurts", "Move your hand", "Turn your head 90 degrees"):
+        assert client.post(commands, json={"text": text}).status_code == 422
+    assert client.post(commands, json={"text": "Look left", "angles": [0.2]}).status_code == 422
+    queued = client.post(commands, json={"text": "Please bend your left knee a little!"})
+    assert queued.status_code == 201
+    job_id = queued.json()["id"]
+    assert client.post(hello, json=snapshot, headers=headers).json() == {
+        "id": job_id, "gesture_id": "BEND_LEFT_KNEE",
+    }
+    assert client.get(prefix + f"/sessions/{uuid4()}/jobs/{job_id}").status_code == 404
+
+
+def test_stop_prevents_new_jobs_until_controller_confirms_rest(expressive_controller):
+    client, headers, snapshot = expressive_controller
+    prefix = "/api/simulator"
+    hello = prefix + "/controller/next"
+    client.post(hello, json=snapshot, headers=headers)
+    turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+    session = prefix + "/sessions/" + turn["session_id"]
+    queue = session + "/interactions/" + turn["interaction_id"]
+    first = client.post(queue).json()["id"]
+    assert client.post(session + "/jobs/" + first + "/cancel").status_code == 204
+    assert client.post(hello, json=snapshot, headers=headers).json() is None
+    second = client.post(queue).json()["id"]
+    client.post(hello, json=snapshot, headers=headers)
+    controller = prefix + "/controller/jobs/" + second
+    assert client.post(controller, json={"state": "started"}, headers=headers).status_code == 204
+    assert client.post(prefix + "/previews/" + second + "/cancel").status_code == 404
+    assert client.post(session + "/jobs/" + second + "/cancel").status_code == 204
+    assert client.post(queue).status_code == 409
+    assert client.post(controller + "/heartbeat", json=snapshot, headers=headers).json() == {"continue": False}
+    assert client.post(controller, json={"state": "cancelled", "simulated_ms": 384}, headers=headers).status_code == 204
+    assert client.post(queue).status_code == 201
+    research = client.get("/api/sessions/" + turn["session_id"] + "/research").json()
+    records = {row["run_id"]: row for row in research["playback"]}
+    assert records[first]["gesture_start_ms"] is None
+    assert records[second]["outcome"] == "cancelled"
+    assert records[second]["elapsed_ms"] == 384 and records[second]["gesture_end_ms"] is None
+
+
+def test_pose_editor_validates_every_axis_and_the_keyframe_timing(expressive_controller):
+    client, headers, snapshot = expressive_controller
+    prefix = "/api/simulator"
+    hello, poses = prefix + "/controller/next", prefix + "/poses"
+    client.post(hello, json=snapshot, headers=headers)
+    for payload in (
+        {"duration_ms": 1600, "frames": [{"RKneePitch": 0.10}]},
+        {"duration_ms": 1600, "frames": [{"HeadYaw": 3.14}]},
+        {"duration_ms": 1400, "frames": [{"HeadYaw": 0.1}, {"HeadYaw": -0.1}]},
+    ):
+        assert client.post(poses, json=payload).status_code == 422
+    program = {"duration_ms": 1600, "frames": [{"HeadYaw": 0.1}, {"HeadYaw": -0.1}]}
+    queued = client.post(poses, json=program)
+    assert queued.status_code == 201
+    assert client.post(hello, json=snapshot, headers=headers).json() == {
+        "id": queued.json()["id"], "gesture_id": "CUSTOM_POSE", "pose": program,
+    }

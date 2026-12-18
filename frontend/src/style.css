@@ -178,3 +178,32 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .camera-sliders label { display:flex; align-items:center; gap:4px; color:var(--muted); font-size:11px; }
 .camera-sliders input { width:68px; padding:0; accent-color:var(--mint); }
 .camera-controls p { flex-basis:100%; font-size:12px; }
+
+.webots-camera-label--stale { color:#ffe1a3; }
+
+.studio-nav button { border:0; border-bottom:2px solid transparent; background:transparent; color:#d5e4ec; padding:9px 5px 10px; font-size:13px; }
+.studio-nav button[aria-pressed="true"] { color:var(--mint); border-bottom-color:var(--mint); }
+.motion-studio .panel-header { background:linear-gradient(120deg,#19333a,#162634 72%); }
+.joint-live { color:var(--mint); font-size:12px; text-align:right; }
+.joint-live--waiting { color:#ffe1a3; }
+.joint-inspector, .pose-editor, .voice-motion { display:grid; gap:12px; padding:15px 19px; }
+.joint-inspector { grid-template-columns:1fr minmax(0,1.3fr); align-items:center; background:#101a26; }
+.joint-inspector label, .motion-actions, .keyframe-row, .voice-motion p, .pose-editor p { font-size:12px; }
+.motion-studio select { min-width:0; border:1px solid var(--line); background:#172535; color:inherit; border-radius:7px; padding:7px; }
+.joint-values { grid-column:1/-1; grid-template-columns:1fr 1fr 1.4fr; background:#172535; border:1px solid var(--line); border-radius:9px; }
+.joint-values div { padding:9px 10px; }
+.joint-values dd { font-variant-numeric:tabular-nums; }
+.motion-tabs { display:flex; gap:8px; padding:12px 19px 0; }
+.motion-tabs button { font-size:12px; }
+.motion-tabs button[aria-pressed="true"], .keyframe-row button[aria-pressed="true"] { border-color:#539b8c; color:var(--mint); background:#1b3a3b; }
+.keyframe-row, .motion-actions, .motion-save { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.keyframe-row { padding:8px 0; border-block:1px solid var(--line); }
+.keyframe-row span { color:var(--muted); }
+.pose-sliders { display:grid; grid-template-columns:1fr; gap:5px; }
+.pose-sliders label { display:grid; grid-template-columns:7.7em minmax(0,1fr) 4em; align-items:center; gap:6px; font-size:12px; padding:4px 0; }
+.pose-sliders input { width:100%; padding:0; accent-color:var(--mint); }
+.pose-sliders output { text-align:right; color:var(--mint); font-variant-numeric:tabular-nums; }
+.motion-actions input[type="number"] { width:75px; padding:5px; }
+.motion-actions button, .voice-motion .send { min-height:36px; }
+.speaker-camera { display:grid; justify-items:start; gap:9px; }
+.speaker-camera video { display:block; width:min(100%,290px); max-height:190px; background:#101a26; border:1px solid var(--line); border-radius:9px; }

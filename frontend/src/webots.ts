@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
 
 export type WebotsCue = { session_id: string; interaction_id: string; gesture: { id: string } };
-export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[]; browser_view?: boolean; camera_controls?: boolean; motion_profile?: string };
+export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[]; browser_view?: boolean; camera_controls?: boolean; motion_tools?: boolean; motion_profile?: string };
 export type WebotsJob = {
   id: string;
-  state: 'queued' | 'claimed' | 'started' | 'completed' | 'error';
+  state: 'queued' | 'claimed' | 'started' | 'cancelling' | 'completed' | 'cancelled' | 'error';
   simulated_ms?: number;
   gesture_id?: string;
   motion_profile?: string;
   preview?: boolean;
 };
+
+export type JointReading = { name: string; position: number | null; target: number | null; minimum: number; maximum: number };
+export type PoseAxes = Record<string, [number, number]>;
+export type PoseProgram = { duration_ms: number; frames: Record<string, number>[] };
+
 
 export async function fetchWebotsStatus(signal: AbortSignal): Promise<WebotsStatus> {
   const response = await fetch('/api/simulator/status', { signal });
@@ -23,10 +28,10 @@ export function useWebotsStatus() {
     const abort = new AbortController();
     async function refresh() {
       try {
-        const result = await fetchWebotsStatus(abort.signal);
+        const result = await fetchWebotsStatus(AbortSignal.any([abort.signal, AbortSignal.timeout(1800)]));
         if (!abort.signal.aborted) setStatus(result);
       } catch {
-        if (!abort.signal.aborted) setStatus(undefined);
+        if (!abort.signal.aborted) setStatus(previous => previous?.connected ? { ...previous, connected: false } : previous);
       }
     }
     void refresh();
@@ -50,27 +55,55 @@ export function previewWebots(gestureId: string, signal: AbortSignal, update: (j
     job => update({ ...job, gesture_id: gestureId, preview: true }));
 }
 
+export function runMotionCommand(text: string, signal: AbortSignal, update: (job: WebotsJob) => void) {
+  return runWebotsJob('/api/simulator/commands', '/api/simulator/previews/', { text },
+    signal, job => update({ ...job, preview: true }));
+}
+
+export function previewPose(pose: PoseProgram, signal: AbortSignal, update: (job: WebotsJob) => void) {
+  return runWebotsJob('/api/simulator/poses', '/api/simulator/previews/', pose,
+    signal, job => update({ ...job, preview: true }));
+}
+
 async function runWebotsJob(
-  queueUrl: string, progressBase: string, payload: Record<string, string | null>,
+  queueUrl: string, progressBase: string, payload: object,
   signal: AbortSignal, update: (job: WebotsJob) => void,
 ) {
+  signal.throwIfAborted();
   const response = await fetch(queueUrl, {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    method: 'POST', signal: AbortSignal.timeout(6000), headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const queued = await response.json();
-  if (!response.ok) throw new Error(queued.detail ?? 'Could not start Webots gesture.');
-  let current: WebotsJob = queued;
-  signal.throwIfAborted();
-  update(current);
-  while (['queued', 'claimed', 'started'].includes(current.state)) {
-    await new Promise(resolve => window.setTimeout(resolve, 200));
-    const reply = await fetch(progressBase + current.id, { signal });
-    if (!reply.ok) throw new Error('Could not read the Webots job status.');
-    current = await reply.json();
-    signal.throwIfAborted();
-    update(current);
+  const result = await response.json();
+  if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not start Webots motion.');
+  let current: WebotsJob = result;
+  const jobUrl = progressBase + current.id;
+
+  async function observe(observation: AbortSignal) {
+    while (['queued', 'claimed', 'started', 'cancelling'].includes(current.state)) {
+      observation.throwIfAborted();
+      await new Promise(resolve => window.setTimeout(resolve, 100));
+      const reply = await fetch(jobUrl, { signal: observation, cache: 'no-store' });
+      if (!reply.ok) throw new Error('Could not read the Webots job status.');
+      current = await reply.json();
+      observation.throwIfAborted();
+      update(current);
+    }
   }
-  if (current.state !== 'completed') throw new Error('Webots did not complete the gesture.');
+
+  update(current);
+  try {
+    await observe(signal);
+  } catch (failure) {
+    const stopping = AbortSignal.timeout(8000);
+    const stop = await fetch(jobUrl + '/cancel', { method: 'POST', signal: stopping, keepalive: true });
+    if (!stop.ok) throw new Error('Webots could not confirm the Stop request.');
+    update({ ...current, state: 'cancelling' });
+    await observe(stopping);
+    if (!signal.aborted) throw failure;
+  }
+  if (current.state !== 'completed' && current.state !== 'cancelled') {
+    throw new Error('Webots did not complete the motion.');
+  }
   return current;
 }

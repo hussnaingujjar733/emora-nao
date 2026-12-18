@@ -1,3 +1,4 @@
+import { MotionStudio } from './MotionStudio';
 import { WebotsCameraControls } from './WebotsCameraControls';
 import { WebotsView } from './WebotsView';
 import { useWebotsStatus } from './webots';
@@ -55,8 +56,10 @@ function Studio() {
   const simulation = useWebotsMotion();
   const [avatar, setAvatar] = useState(false);
   const [robotFocus, setRobotFocus] = useState(false);
+  const [motionStudio, setMotionStudio] = useState(false);
   const liveView = simulator?.browser_view && !avatar;
   const simulatorMoving = Boolean(liveView && simulation.running);
+  const showMotionStudio = Boolean(liveView && simulator?.motion_tools && motionStudio);
   const playback = usePlayback((sessionId, metric) => {
     void fetch('/api/sessions/' + sessionId + '/playback', {
       method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' },
@@ -69,18 +72,23 @@ function Studio() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const voice = voices.find(item => item.voiceURI === voiceId) ?? voices[0];
   const [recognitionMs, setRecognitionMs] = useState<number | null>(null);
+  const [recognizer, setRecognizer] = useState<string>();
   const [handsFree, setHandsFree] = useState(false);
+  const [reviewVoice, setReviewVoice] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const voiceSession = useRef<AudioContext | null>(null);
   const submitting = useRef(false);
   const microphone = useMicrophone(result => {
     const activeVoice = voiceSession.current;
-    if (activeVoice) {
+    setRecognizer(result.recognizer);
+    if (activeVoice && !reviewVoice) {
       void submitTurn(result.text.slice(0, 2000), result.transcription_ms, activeVoice);
       return;
     }
     setText(result.text.slice(0, 2000));
     setRecognitionMs(result.transcription_ms);
-    input.current?.focus();
+    setReviewing(Boolean(activeVoice));
+    if (!activeVoice) input.current?.focus();
   });
   const session = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -105,6 +113,7 @@ function Studio() {
     }).catch(() => { if (!controller.signal.aborted) setHealth('offline'); });
     return () => controller.abort();
   }, []);
+  useEffect(() => { if (reviewing) input.current?.focus(); }, [reviewing]);
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages]);
   useEffect(() => { saveHistory(history); }, [history]);
 
@@ -123,6 +132,8 @@ function Studio() {
     setMessages([]);
     setText('');
     setRecognitionMs(null);
+    setRecognizer(undefined);
+    setReviewing(false);
     setMetricsError('');
     setError('');
     setPilot(null);
@@ -155,6 +166,7 @@ function Studio() {
     const context = voiceSession.current;
     voiceSession.current = null;
     setHandsFree(false);
+    setReviewing(false);
     if (!preserveMicError) microphone.cancel();
     playback.cancel();
     if (context) void context.close().catch(() => {});
@@ -167,7 +179,7 @@ function Studio() {
       stopHandsFree(true);
       return;
     }
-    if (pending || microphone.busy || playback.speaking || playback.webotsActive) return;
+    if (reviewing || pending || microphone.busy || playback.speaking || playback.webotsActive || simulation.running) return;
     if (playback.status === 'error') {
       stopHandsFree();
       setError('Hands-free stopped when playback failed. The reply is available as text.');
@@ -179,7 +191,7 @@ function Studio() {
       }, 250);
       return () => window.clearTimeout(resume);
     }
-  }, [handsFree, pending, microphone.status, microphone.busy, playback.speaking, playback.webotsActive, playback.status]);
+  }, [handsFree, reviewing, pending, microphone.status, microphone.busy, playback.speaking, playback.webotsActive, playback.status, simulation.running]);
 
   useEffect(() => {
     if (!handsFree) return;
@@ -198,8 +210,20 @@ function Studio() {
 
   function send(event: FormEvent) {
     event.preventDefault();
-    if (voiceSession.current || microphone.busy || simulatorMoving) return;
-    void submitTurn(text, recognitionMs);
+    if (microphone.busy || simulatorMoving || (voiceSession.current && !reviewing)) return;
+    if (reviewing && voiceSession.current) {
+      if (!text.trim()) return;
+      void submitTurn(text, recognitionMs, voiceSession.current);
+      discardReview();
+    } else {
+      void submitTurn(text, recognitionMs);
+    }
+  }
+
+  function discardReview() {
+    setText('');
+    setRecognitionMs(null);
+    setReviewing(false);
   }
 
   async function submitTurn(inputText: string, transcriptionMs: number | null, voiceTurn?: AudioContext) {
@@ -268,12 +292,13 @@ function Studio() {
     else playback.play(latest, true, voice, webots ?? voiceTarget(latest));
   }
 
-  const previewGesture = liveView && simulation.job?.preview ? simulation.job.gesture_id : undefined;
+  const previewGesture = liveView && simulation.job?.preview && simulation.job.gesture_id
+    && simulator?.gesture_ids.includes(simulation.job.gesture_id) ? simulation.job.gesture_id : undefined;
   const displayedExpression = previewGesture?.split('_')[0]?.toLowerCase() ?? latest?.robot_expression ?? 'neutral';
   const metrics = latest?.metrics;
   const mode = modes[provider] ?? modes.deterministic_demo;
   const handsFreeSupported = microphone.supported && playback.supported && typeof AudioContext === 'function';
-  const voiceStatus = pending ? 'Preparing reply' : playback.speaking ? 'Speaking reply'
+  const voiceStatus = reviewing ? 'Review spoken text' : pending ? 'Preparing reply' : playback.speaking ? 'Speaking reply'
     : playback.webotsActive ? 'Waiting for Webots motion' : microphone.status === 'recording' ? 'Listening · pause to send'
     : microphone.status === 'transcribing' ? 'Transcribing' : microphone.status;
   return <div className="studio">
@@ -288,7 +313,11 @@ function Studio() {
       {setupCheck && <SetupCheck voice={voice}
         onClose={() => setSetupCheck(false)} />}
       <nav className="studio-nav" aria-label="Studio sections">
-        <a href="#interaction">Live interaction</a><a href="#experiments">Experiment Studio</a><a href="#telemetry">Session metrics</a>
+        <a href="#interaction" onClick={() => { if (!simulation.running) setMotionStudio(false); }}>Live interaction</a>
+        {liveView && simulator?.motion_tools && <button type="button" aria-pressed={showMotionStudio}
+          disabled={handsFree || pending || microphone.busy || simulation.running || playback.webotsActive || Boolean(pilot) || setupCheck}
+          onClick={() => { setMotionStudio(!motionStudio); setRobotFocus(false); }}>Motion Studio</button>}
+        <a href="#experiments">Experiment Studio</a><a href="#telemetry">Session metrics</a>
       </nav>
       <div className={robotFocus ? "workspace workspace--robot-focus" : "workspace"} id="interaction">
         <section className="panel robot" aria-labelledby="robot-heading">
@@ -298,7 +327,7 @@ function Studio() {
               {simulator?.browser_view ? <>
                 <button className="secondary" type="button" aria-pressed={robotFocus}
                   onClick={() => setRobotFocus(!robotFocus)}>{robotFocus ? 'Restore layout' : 'Enlarge robot'}</button>
-                <button className="secondary" type="button" disabled={handsFree || simulation.running}
+                <button className="secondary" type="button" disabled={handsFree || simulation.running || showMotionStudio}
                   onClick={() => { playback.cancel(); setAvatar(!avatar); }}>
                   {liveView ? 'Show browser avatar' : 'Show live Webots'}
                 </button>
@@ -321,7 +350,8 @@ function Studio() {
             <div><span>APPROVED VISUAL GESTURE</span><code>{previewGesture ?? latest?.gesture.id ?? 'NEUTRAL_01'}</code></div>
           </div>
         </section>
-        <section className="panel conversation" aria-labelledby="conversation-heading">
+        {showMotionStudio ? <MotionStudio simulation={simulation} connected={Boolean(simulator?.connected)} />
+          : <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
             <div className="audio-controls">
               {voices.length > 1 && <select aria-label="Playback voice" value={voiceId} onChange={event => setVoiceId(event.target.value)}>
@@ -361,18 +391,21 @@ function Studio() {
                   {microphone.busy && <button type="button" className="secondary" onClick={microphone.cancel}>Cancel recording</button>}
                   <button type="button" className="secondary" disabled={!handsFreeSupported || pending || microphone.busy || simulatorMoving || Boolean(pilot) || setupCheck}
                     onClick={startHandsFree}>Start hands-free</button>
+                  <label><input type="checkbox" checked={reviewVoice} disabled={!handsFreeSupported || microphone.busy || Boolean(pilot)}
+                    onChange={event => setReviewVoice(event.target.checked)} /> Review spoken turns</label>
                 </>}
+              {reviewing && <button className="secondary" type="button" onClick={discardReview}>Discard transcript</button>}
               <span role="status" aria-label={handsFree ? 'Hands-free status' : 'Microphone status'}>
                 {handsFree ? voiceStatus : microphone.supported ? microphone.status : 'Microphone requires a supported browser and secure connection'}
               </span>
             </div>
             {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
-            <form onSubmit={send}><input readOnly={microphone.busy || handsFree} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || handsFree || !text.trim()}>{pending ? 'Sending…' : 'Send'}</button></form>
+            <form onSubmit={send}><input readOnly={microphone.busy || (handsFree && !reviewing)} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || (handsFree && !reviewing) || !text.trim()}>{pending ? 'Sending…' : reviewing ? 'Send transcript' : 'Send'}</button></form>
             {error && <p className="error" role="alert">{error}</p>}
           </div>
-        </section>
+        </section>}
       </div>
-      <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy || handsFree}
+      <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy || handsFree || showMotionStudio}
         onStart={startPilot} onPrompt={prompt => { setText(prompt); setRecognitionMs(null); input.current?.focus(); }} onRun={remember} />
       <section className="panel telemetry" id="telemetry" aria-label="Latest interaction metrics">
         <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div>
@@ -391,7 +424,7 @@ function Studio() {
           <div><dt>Response latency</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
         </dl>
         <div className="media-metrics">
-          <div><h3>Voice transcription</h3><p>{(recognitionMs ?? metrics?.transcription_ms) == null ? 'No recording transcribed' : (recognitionMs ?? metrics?.transcription_ms)?.toFixed(1) + ' ms · offline recognition'}</p></div>
+          <div><h3>Voice transcription</h3><p>{(recognitionMs ?? metrics?.transcription_ms) == null ? 'No recording transcribed' : (recognitionMs ?? metrics?.transcription_ms)?.toFixed(1) + ' ms · offline recognition' + (recognizer ? ' · ' + recognizer : '')}</p></div>
           {latest?.model && <div><h3>Dialogue model</h3><p>{latest.model} · {metrics?.dialogue_ms.toFixed(1)} ms</p>
             {metrics?.usage && <p>{metrics.usage.input_tokens} input tokens · {metrics.usage.output_tokens} output tokens</p>}
             {latest.provider === 'deterministic_fallback' && <p>Deterministic fallback used</p>}

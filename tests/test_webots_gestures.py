@@ -1,6 +1,8 @@
 from backend.gestures import validate_gesture
-from backend.simulator import GESTURES_BY_PROFILE
-from simulation.webots.controllers.emora_nao.gesture_library import MOTION_PROFILES
+from backend.simulator import EDITABLE_AXES, GESTURES_BY_PROFILE, OPERATOR_ACTIONS
+from simulation.webots.controllers.emora_nao.gesture_library import (
+    EDITABLE_AXES as CONTROLLER_AXES, MOTION_PROFILES, OPERATOR_CLIPS, OPERATOR_REST, manual_clip,
+)
 
 
 def test_motion_profiles_match_browser_approved_ids_and_return_to_rest():
@@ -28,3 +30,13 @@ def test_motion_profiles_preserve_baseline_and_distinguish_expressive_clips():
     excitement = expressive["EXCITEMENT_01"]
     assert excitement.sample(0.24)["LShoulderPitch"] < excitement.sample(0.24)["RShoulderPitch"]
     assert excitement.sample(0.46)["LShoulderPitch"] > excitement.sample(0.46)["RShoulderPitch"]
+
+
+def test_operator_contract_matches_the_webots_controller():
+    assert EDITABLE_AXES == CONTROLLER_AXES
+    assert set(OPERATOR_CLIPS) == {clip for pair in OPERATOR_ACTIONS.values() for clip in pair.values()}
+    assert all(clip.excursions().keys() <= OPERATOR_REST.keys() for clip in OPERATOR_CLIPS.values())
+    clip = manual_clip(1600, [{"HeadYaw": 0.2}, {"HeadYaw": -0.2}])
+    assert clip.sample(0) == clip.sample(1) == {}
+    assert clip.sample(1 / 3)["HeadYaw"] == 0.2
+    assert clip.sample(2 / 3)["HeadYaw"] == -0.2

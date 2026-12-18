@@ -277,7 +277,8 @@ test('shows a live Webots frame and lets the visitor switch to the browser avata
   await expect(playback).toContainText('completed');
   await page.unroute('**/api/simulator/frame.jpg');
   await page.route('**/api/simulator/frame.jpg', route => route.fulfill({ contentType: 'image/jpeg', body: 'invalid frame' }));
-  await expect(viewport.getByText('Waiting for the Webots viewport…')).toBeVisible();
+  await expect(viewport.getByText('Last frame · reconnecting')).toBeVisible();
+  await expect(viewport.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
   await expect(liveCamera).toHaveCount(0);
   await viewport.getByRole('button', { name: 'Show browser avatar' }).click();
   await expect(viewport.locator('canvas')).toBeVisible();
@@ -355,4 +356,67 @@ test('changes the live Webots camera and restores its default view', async ({ pa
   await expect(page.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
   await page.getByRole('button', { name: 'Show browser avatar' }).click();
   await expect(controls).toHaveCount(0);
+});
+
+test('edits and recalls a pose, then stops an acknowledged live voice command', async ({ page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
+  const simulator = '/api/simulator';
+  const next = simulator + '/controller/next';
+  const reading = { joints: [{ name: 'HeadYaw', position: 0.12, target: 0.14, minimum: -2, maximum: 2 }] };
+  await page.request.post(next, { headers, data: reading });
+  await page.route('**/api/simulator/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), browser_view: true } });
+  });
+  await page.route('**/api/simulator/frame.jpg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384"><rect width="640" height="384" fill="#192130"/></svg>',
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
+  const studio = page.getByRole('region', { name: 'Motion Studio' });
+  await expect(studio.getByText('1 actuators online')).toBeVisible();
+  const offset = studio.getByRole('slider', { name: 'HeadYaw offset' });
+  await offset.press('ArrowRight');
+  await studio.getByRole('button', { name: 'Add pose' }).click();
+  await offset.press('ArrowRight');
+  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Two head poses');
+  await studio.getByRole('button', { name: 'Save clip' }).click();
+  await expect(studio.getByText('Saved in this browser.')).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
+  await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Two head poses');
+  await expect(offset).toHaveValue('0.01');
+  await studio.getByRole('button', { name: 'Pose 2' }).click();
+  await expect(offset).toHaveValue('0.02');
+  await studio.getByRole('button', { name: 'Mirror pose' }).click();
+  await expect(offset).toHaveValue('-0.02');
+  await studio.getByRole('button', { name: 'Mirror pose' }).click();
+  const poseResponse = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/poses');
+  await studio.getByRole('button', { name: 'Preview in Webots' }).click();
+  expect((await poseResponse).status()).toBe(201);
+  const pose = await (await page.request.post(next, { headers, data: reading })).json();
+  expect(pose).toMatchObject({ gesture_id: 'CUSTOM_POSE', pose: { frames: [{ HeadYaw: 0.01 }, { HeadYaw: 0.02 }] } });
+  const poseReport = simulator + '/controller/jobs/' + pose.id;
+  await page.request.post(poseReport, { headers, data: { state: 'started' } });
+  await page.request.post(poseReport, { headers, data: { state: 'completed', simulated_ms: 1632 } });
+  const playback = page.getByRole('status', { name: 'Webots playback' });
+  await expect(playback).toContainText('completed');
+
+  await studio.getByRole('button', { name: 'Voice commands' }).click();
+  await studio.getByRole('button', { name: 'Bend your left knee a little' }).click();
+  const commandResponse = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/commands');
+  await studio.getByRole('button', { name: 'Move NAO' }).click();
+  const { id } = await (await commandResponse).json();
+  const command = await (await page.request.post(next, { headers, data: reading })).json();
+  expect(command.gesture_id).toBe('BEND_LEFT_KNEE');
+  const commandReport = simulator + '/controller/jobs/' + id;
+  await page.request.post(commandReport, { headers, data: { state: 'started' } });
+  const cancelled = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/previews/' + id + '/cancel');
+  await page.getByRole('button', { name: 'Stop motion' }).click();
+  expect((await cancelled).status()).toBe(204);
+  await expect(playback).toContainText('cancelling');
+  await page.request.post(commandReport, { headers, data: { state: 'cancelled', simulated_ms: 256 } });
+  await expect(studio.getByRole('status', { name: 'Command result' })).toHaveText('Motion stopped · Webots confirmed');
 });

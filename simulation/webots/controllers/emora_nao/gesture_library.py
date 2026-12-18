@@ -93,3 +93,45 @@ MOTION_PROFILES = {
     "baseline-v1": (BASELINE_REST, BASELINE_CLIPS),
     "expressive-v2": (EXPRESSIVE_REST, EXPRESSIVE_CLIPS),
 }
+
+# Fixed operator actions use a separate registry from the expression clips.
+OPERATOR_REST = {
+    **EXPRESSIVE_REST,
+    **{side + joint: 0.0 for side in ("L", "R") for joint in ("HipPitch", "KneePitch", "AnklePitch")},
+}
+
+OPERATOR_CLIPS = {
+    "LOOK_LEFT": motion_clip(1440, (0.32, {"HeadYaw": 0.38}), (0.65, {"HeadYaw": 0.38})),
+    "LOOK_RIGHT": motion_clip(1440, (0.32, {"HeadYaw": -0.38}), (0.65, {"HeadYaw": -0.38})),
+    "RAISE_LEFT_HAND": motion_clip(1728, (0.36, {"LShoulderPitch": -0.85, "LShoulderRoll": 0.10}),
+                                   (0.68, {"LShoulderPitch": -0.85, "LShoulderRoll": 0.10})),
+    "RAISE_RIGHT_HAND": motion_clip(1728, (0.36, {"RShoulderPitch": -0.85, "RShoulderRoll": -0.10}),
+                                    (0.68, {"RShoulderPitch": -0.85, "RShoulderRoll": -0.10})),
+}
+
+for side, name in (("L", "BEND_LEFT_KNEE"), ("R", "BEND_RIGHT_KNEE")):
+    # A shallow knee bend keeps the foot angle level through hip and ankle flexion.
+    pose = {side + "HipPitch": -0.065, side + "KneePitch": 0.13, side + "AnklePitch": -0.065}
+    OPERATOR_CLIPS[name] = motion_clip(1920, (0.38, pose), (0.64, pose))
+
+
+EDITABLE_AXES = {
+    "HeadYaw": (-0.55, 0.55),
+    "HeadPitch": (-0.24, 0.24),
+    "LShoulderPitch": (-0.55, 0.15),
+    "RShoulderPitch": (-0.55, 0.15),
+    "LShoulderRoll": (-0.12, 0.18),
+    "RShoulderRoll": (-0.18, 0.12),
+}
+
+
+def manual_clip(duration, frames):
+    if not 1 <= len(frames) <= 4 or not max(1400, 500 * (len(frames) + 1)) <= duration <= 5000:
+        raise ValueError("Invalid pose duration or keyframe count.")
+    for frame in frames:
+        for name, angle in frame.items():
+            bounds = EDITABLE_AXES.get(name)
+            if bounds is None or not math.isfinite(angle) or not bounds[0] <= angle <= bounds[1]:
+                raise ValueError("Unsupported joint or angle.")
+    return motion_clip(duration, *((index / (len(frames) + 1), frame)
+                                   for index, frame in enumerate(frames, 1)))

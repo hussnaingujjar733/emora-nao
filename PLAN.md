@@ -49,3 +49,5 @@ Stabilize the Webots viewport and speech-to-motion timing first. Keep the last g
 1. Inspect and edit one head, wrist and knee joint. Save a custom clip, reload it and verify playback through simulated joint feedback.
 2. Run the same command set through text and the Windows microphone. Cover left and right targets, ambiguous and negated phrases, unsafe poses, unsupported movements, background speech, Stop during playback and reconnect after a camera drop.
 3. Once command handling is reliable, use the same validated clip workflow for emotional expression. Track command success separately from emotional interpretation, perceived expression and conversational repair. Keep operator motion commands outside the reference A/B/C comparison so the experimental conditions remain comparable.
+
+The first Webots implementation covers last-frame recovery, per-joint readouts, head and shoulder pose editing, and the six approved head, hand and knee actions. Re-run the acceptance sequence on Windows, then extend the editor to the remaining joints with model-specific coupling and balance validation. The body overlay and camera-assisted attention cues are subsequent work.
