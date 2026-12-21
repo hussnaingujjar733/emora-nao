@@ -4,6 +4,7 @@ import type { useWebotsMotion } from './VirtualNao';
 import type { BalanceReading, JointReading, JointSnapshot, PoseAxes, PoseProgram, WebotsJob } from './webots';
 
 type SavedPose = PoseProgram & { name: string };
+export type JointSelection = { name: string; source: "editor" | "viewport" };
 const savedKey = 'emora-motion-studio-v1';
 const radiansToDegrees = 180 / Math.PI;
 const commandExamples = ['Turn your head left', 'Raise your right hand', 'Bend your left knee a little'];
@@ -101,14 +102,17 @@ function SpeakerCamera() {
   </div>;
 }
 
-export function MotionStudio({ simulation, connected }: {
+export function MotionStudio({ simulation, connected, selection, onSelect }: {
   simulation: ReturnType<typeof useWebotsMotion>;
   connected: boolean;
+  selection: JointSelection;
+  onSelect: (selection: JointSelection) => void;
 }) {
   const [axes, setAxes] = useState<PoseAxes>({});
   const [joints, setJoints] = useState<JointReading[]>([]);
   const [balance, setBalance] = useState<BalanceReading | null>(null);
-  const [name, setName] = useState('HeadYaw');
+  const { name } = selection;
+  const selectJoint = (name: string) => onSelect({ name, source: 'editor' });
   const [jointGroup, setJointGroup] = useState<typeof jointGroups[number]['prefix']>('Head');
   const [readingsReady, setReadingsReady] = useState(false);
   const [tool, setTool] = useState<'pose' | 'voice'>('pose');
@@ -179,6 +183,17 @@ export function MotionStudio({ simulation, connected }: {
       window.clearTimeout(timer);
     };
   }, [connected]);
+
+  const linkedAxis = 'Leg' + name.slice(1);
+  const editingAxis = linkedAxis in legLabels ? linkedAxis : name;
+  useEffect(() => {
+    if (selection.source !== 'viewport') return;
+    if (microphone.busy) microphone.cancel();
+    setPendingClip(undefined);
+    const group = groupFor(editingAxis);
+    if (group) setJointGroup(group);
+    setTool('pose');
+  }, [selection, editingAxis]);
 
   const selected = joints.find(joint => joint.name === name);
   const minimumDuration = Math.max(1400, 500 * (frames.length + 1));
@@ -297,7 +312,7 @@ export function MotionStudio({ simulation, connected }: {
       <label htmlFor="inspect-joint">Inspect a joint</label>
       <select id="inspect-joint" value={name} onChange={event => {
         const joint = event.target.value;
-        setName(joint);
+        selectJoint(joint);
         const group = groupFor(joint);
         if (('Leg' + joint.slice(1)) in axes) setJointGroup('Leg');
         else if (group && joint in axes) setJointGroup(group);
@@ -350,11 +365,13 @@ export function MotionStudio({ simulation, connected }: {
           const linked = axis === 'LegHipPitch' || axis === 'LegAnklePitch';
           const lower = linked ? Number(Math.max(min, -kneeBend, -kneeBend / 2 - 0.025).toFixed(3)) : min;
           const upper = linked ? Number(Math.min(max, -kneeBend / 2 + 0.025).toFixed(3)) : max;
-          return <label key={axis}>
+          return <label key={axis} data-selected={axis === editingAxis}>
             <span>{legLabels[axis] ?? armLabels[axis.slice(1)] ?? axis}</span>
             <input type="range" min={lower} max={upper} step={linked ? '0.005' : axis === 'LegKneePitch' ? '0.02' : '0.01'} value={value}
               aria-label={axis + ' offset'} disabled={linked && !kneeBend}
-              onFocus={() => { if (!grip) setName(axis in legLabels ? 'L' + axis.slice(3) : axis); }}
+              onFocus={() => {
+                if (!grip && axis !== editingAxis) selectJoint(axis in legLabels ? 'L' + axis.slice(3) : axis);
+              }}
               onChange={event => adjust(axis, event.currentTarget.valueAsNumber)} />
             <output>{grip ? Math.round(100 * value / max) + '%' : degrees(value)}</output>
           </label>;

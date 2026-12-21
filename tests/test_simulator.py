@@ -1,3 +1,5 @@
+import json
+import math
 import os
 import time
 from types import SimpleNamespace
@@ -8,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend import simulator
 from backend.main import create_app
+from simulation.webots.controllers.emora_view.emora_view import project_joint
 
 
 def test_virtual_job_uses_recorded_turn_and_exports_controller_timing(tmp_path, monkeypatch):
@@ -62,6 +65,36 @@ def test_surprise_and_excitement_queue_their_fixed_webots_clips(tmp_path, monkey
         assert client.post(controller + "/next", headers=auth).json() == {
             "id": queued.json()["id"], "gesture_id": gesture,
         }
+
+
+def test_joint_projection_uses_camera_axes_and_rejects_points_outside_the_view():
+    identity = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    quarter_turn = [0, -1, 0, 1, 0, 0, 0, 0, 1]
+    assert project_joint([2, 0.5, 0.4], [0, 0, 0], identity, math.pi / 2, 2) == [0.375, 0.3]
+    assert project_joint([-0.5, 2, 0.4], [0, 0, 0], quarter_turn, math.pi / 2, 2) == [0.375, 0.3]
+    assert project_joint([-2, 0, 0], [0, 0, 0], identity, math.pi / 2, 2) is None
+    assert project_joint([2, 0, 1.1], [0, 0, 0], identity, math.pi / 2, 2) is None
+
+
+def test_frame_attaches_joint_positions_only_when_the_capture_matches(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMORA_SIMULATOR_VIEW_DIR", str(tmp_path))
+    image = tmp_path / "latest.jpg"
+    frame = b"\xff\xd8frame\xff\xd9"
+    image.write_bytes(frame)
+    metadata = tmp_path / "latest-joints.json"
+    points = {"LWristYaw": [0.5, 0.4]}
+    with TestClient(create_app(tmp_path / "view.sqlite3")) as client:
+        route = "/api/simulator/frame.jpg"
+        metadata.write_text(json.dumps({"frame_id": "previous", "points": points}))
+        assert "X-Webots-Joints" not in client.get(route).headers
+        metadata.write_text(json.dumps({"frame_id": str(image.stat().st_mtime_ns), "points": points}))
+        response = client.get(route)
+        assert response.content == frame
+        assert json.loads(response.headers["X-Webots-Joints"]) == points
+        metadata.write_text("invalid overlay data")
+        response = client.get(route)
+        assert response.content == frame
+        assert "X-Webots-Joints" not in response.headers
 
 
 def test_webots_view_only_serves_fresh_complete_frames(tmp_path, monkeypatch):

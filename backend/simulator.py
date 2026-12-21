@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -225,8 +226,15 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     @router.get("/frame.jpg")
     def frame():
         data, frame_id = read_frame()
-        return Response(data, media_type="image/jpeg",
-                        headers={"Cache-Control": "no-store", "X-Webots-Frame": frame_id})
+        headers = {"Cache-Control": "no-store", "X-Webots-Frame": frame_id}
+        try:
+            with (frame_dir / "latest-joints.json").open("rb") as source:
+                metadata = json.loads(source.read(4096))
+            if isinstance(metadata, dict) and metadata.get("frame_id") == frame_id:
+                headers["X-Webots-Joints"] = json.dumps(metadata["points"], separators=(",", ":"), allow_nan=False)
+        except (OSError, ValueError, KeyError):
+            pass
+        return Response(data, media_type="image/jpeg", headers=headers)
 
     @router.get("/camera", response_model=CameraUpdate)
     def camera_view():

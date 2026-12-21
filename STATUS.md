@@ -77,3 +77,7 @@ Motion Studio has left and right arm groups with elbow rotation, elbow bend, wri
 ## Linked leg keyframes and saved voice replay
 
 The pose editor links both hips, knees and ankles in the sagittal plane, displays torso tilt and foot loads, and gates leg previews on support under both feet. Webots checks for balance loss during playback, ramps to rest after Stop and confirms the settled posture. The same saved clip can be reopened through Motion Studio's typed or recorded voice commands. The browser matches the name locally and displays an explicit confirmation before sending the clip to Webots.
+
+## Clickable Webots joint overlay
+
+Motion Studio projects 13 joint pivots from the running NAO V5 into the matching camera frame. A selected marker opens the measured and commanded values and the related head, arm or linked-leg slider. The layer follows orbit, zoom and motion. The camera retains its last image and temporarily suspends the overlay when fresh frames are unavailable.

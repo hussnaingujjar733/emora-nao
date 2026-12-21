@@ -34,7 +34,7 @@ Solid {
     size 4 4 0.05
   }
 }
-Nao {
+DEF STUDIO_NAO Nao {
   controller "emora_nao"
   version "V5 (red)"
   bodySlot [

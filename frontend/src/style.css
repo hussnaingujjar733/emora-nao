@@ -221,3 +221,22 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .clip-confirm div { flex:1 1 7em; }
 .clip-confirm strong { font-size:13px; overflow-wrap:anywhere; }
 .clip-confirm .send { padding:0 10px; }
+
+.webots-frame-area { height:100%; display:grid; place-items:center; container-type:size; background:#101923; }
+.webots-frame-picture { position:relative; }
+.joint-markers { position:absolute; inset:0; pointer-events:none; }
+.joint-marker {
+  --marker:#74f1d0;
+  position:absolute; transform:translate(-50%,-50%); width:24px; height:24px; padding:0;
+  border:0; border-radius:50%; background:transparent; pointer-events:auto; z-index:1;
+}
+.joint-marker[data-right="true"] { --marker:#ffd884; }
+.joint-marker::after {
+  content:""; position:absolute; inset:6px; border-radius:50%; border:2px solid var(--marker);
+  background:#101923ab; box-shadow:0 0 0 1px #0e1722;
+}
+.joint-marker:hover, .joint-marker:focus-visible, .joint-marker[aria-pressed="true"] { z-index:2; }
+.joint-marker[aria-pressed="true"]::after { inset:4px; background:var(--marker); box-shadow:0 0 0 2px #0e1722; }
+.joint-marker-toggle { position:absolute; top:12px; right:12px; }
+.joint-marker-toggle[aria-pressed="true"] { border-color:#539b8c; color:var(--mint); }
+.pose-sliders label[data-selected="true"] { color:var(--mint); }

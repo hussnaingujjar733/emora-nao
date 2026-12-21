@@ -1,4 +1,4 @@
-import { MotionStudio } from './MotionStudio';
+import { MotionStudio, type JointSelection } from './MotionStudio';
 import { WebotsCameraControls } from './WebotsCameraControls';
 import { WebotsView } from './WebotsView';
 import { useWebotsStatus } from './webots';
@@ -57,6 +57,7 @@ function Studio() {
   const [avatar, setAvatar] = useState(false);
   const [robotFocus, setRobotFocus] = useState(false);
   const [motionStudio, setMotionStudio] = useState(false);
+  const [jointSelection, setJointSelection] = useState<JointSelection>({ name: 'HeadYaw', source: 'editor' });
   const liveView = simulator?.browser_view && !avatar;
   const simulatorMoving = Boolean(liveView && simulation.running);
   const showMotionStudio = Boolean(liveView && simulator?.motion_tools && motionStudio);
@@ -342,7 +343,8 @@ function Studio() {
             showPreviews={Boolean(liveView && !pilot)}
             onSpeak={playReply} onStop={() => playback.cancel()} />}
           {liveView && simulator?.camera_controls && !pilot && <WebotsCameraControls />}
-          <div className="scene">{liveView ? <WebotsView /> : <>
+          <div className="scene">{liveView ? <WebotsView selectedJoint={jointSelection.name}
+            onSelectJoint={showMotionStudio ? name => setJointSelection({ name, source: 'viewport' }) : undefined} /> : <>
             <Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span>
           </>}</div>
           <div className="robot-footer">
@@ -350,7 +352,8 @@ function Studio() {
             <div><span>APPROVED VISUAL GESTURE</span><code>{previewGesture ?? latest?.gesture.id ?? 'NEUTRAL_01'}</code></div>
           </div>
         </section>
-        {showMotionStudio ? <MotionStudio simulation={simulation} connected={Boolean(simulator?.connected)} />
+        {showMotionStudio ? <MotionStudio simulation={simulation} connected={Boolean(simulator?.connected)}
+          selection={jointSelection} onSelect={setJointSelection} />
           : <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
             <div className="audio-controls">

@@ -28,3 +28,8 @@ In **Pose timeline**, choose **Left arm** and adjust **Elbow bend**, **Wrist tur
 1. Choose **Pose timeline → Legs** and increase **Knee bend**. Verify that both ankles and hips adjust with it. Adjust one linked slider and confirm the other compensates.
 2. Add an arm pose, save the clip as **Greeting** and reload the page. In **Voice commands**, record “play my greeting” and choose **Transcribe command**. If necessary, correct the transcript and select **Review clip**.
 3. Confirm that NAO remains at rest until **Confirm playback** is selected. Then watch the saved sequence, check for support under both feet and choose **Stop motion** during a second replay. Confirm Webots shows that the robot has settled.
+
+### Live joint overlay
+
+1. Open **Motion Studio** and click a wrist marker on the live Webots image. Check that the **Joint Inspector** reads that wrist and the corresponding wrist slider opens. Select a knee marker and check that the leg group opens.
+2. Orbit and zoom the camera, then preview an arm pose. Watch the markers follow the visible joints. Toggle **Joint markers** to hide and show them. Check that an out-of-view joint remains selectable through the joint inspector.

@@ -504,3 +504,84 @@ test('saves a linked leg pose and requires confirmation for a recorded clip requ
   await page.request.post(report, { headers, data: { state: 'completed', simulated_ms: 1632 } });
   await expect(studio.getByRole('status', { name: 'Command result' })).toHaveText('Greeting replayed · Webots confirmed');
 });
+
+test('selects a wrist and linked knee controls from the live joint overlay', async ({ context, page }) => {
+  await context.grantPermissions(['microphone']);
+  await page.addInitScript(() => {
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      const stream = await capture(constraints);
+      for (const track of stream.getAudioTracks()) {
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          stop();
+          document.body.dataset.overlayMicStopped = 'yes';
+        };
+      }
+      return stream;
+    };
+  });
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
+  const simulator = '/api/simulator';
+  const reading = {
+    joints: [
+      { name: 'LWristYaw', position: 0.2, target: 0.24, minimum: -1.82, maximum: 1.82 },
+      { name: 'RKneePitch', position: 0, target: 0, minimum: -0.09, maximum: 2 },
+    ],
+    balance: { roll: 0, pitch: 0, left_force: 24, right_force: 24, stable: true },
+  };
+  await page.request.post(simulator + '/controller/next', { headers, data: reading });
+  await page.route('**/api/simulator/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), browser_view: true } });
+  });
+  let projection = { LWristYaw: [0.67, 0.56], RKneePitch: [0.47, 0.73] };
+  let frameId = 1;
+  let framesAvailable = true;
+  await page.route('**/api/simulator/frame.jpg', route => framesAvailable
+    ? route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384"><rect width="640" height="384" fill="#192130"/></svg>',
+      headers: { 'X-Webots-Frame': String(frameId), 'X-Webots-Joints': JSON.stringify(projection) },
+    })
+    : route.fulfill({ status: 503 }));
+  const issued: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/poses')) issued.push(request.url());
+  });
+  await page.goto('/');
+  const viewport = page.getByRole('region', { name: 'Robot viewport' });
+  await expect(viewport.getByText('Live Webots camera')).toBeVisible();
+  await expect(viewport.getByRole('group', { name: 'Robot joints' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
+  const studio = page.getByRole('region', { name: 'Motion Studio' });
+  const wrist = viewport.getByRole('button', { name: 'Select left wrist' });
+  await wrist.click();
+  const inspector = studio.getByRole('combobox', { name: 'Inspect a joint' });
+  await expect(inspector).toHaveValue('LWristYaw');
+  await expect(studio.getByText('11.5°')).toBeVisible();
+  await expect(studio.getByRole('slider', { name: 'LWristYaw offset' })).toBeVisible();
+  await expect(wrist).toHaveAttribute('aria-pressed', 'true');
+  await studio.getByRole('button', { name: 'Voice commands' }).click();
+  await studio.getByRole('button', { name: 'Record command' }).click();
+  await expect(studio.getByRole('status', { name: 'Command microphone' })).toHaveText('recording');
+  await viewport.getByRole('button', { name: 'Select right knee' }).press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-overlay-mic-stopped', 'yes');
+  await expect(inspector).toHaveValue('RKneePitch');
+  await expect(studio.getByRole('slider', { name: 'LegKneePitch offset' })).toBeVisible();
+  expect(issued).toEqual([]);
+
+  framesAvailable = false;
+  await expect(viewport.getByText('Last frame · reconnecting')).toBeVisible();
+  await expect(viewport.getByRole('img', { name: 'Live Webots NAO simulation' })).toBeVisible();
+  await expect(wrist).toHaveCount(0);
+  projection = { LWristYaw: [0.57, 0.51], RKneePitch: [0.37, 0.68] };
+  frameId++;
+  framesAvailable = true;
+  await expect(wrist).toHaveAttribute('style', /left: 57%;/);
+  const markerToggle = viewport.getByRole('button', { name: 'Joint markers' });
+  await markerToggle.click();
+  await expect(wrist).toHaveCount(0);
+  await markerToggle.click();
+  await expect(wrist).toBeVisible();
+});
