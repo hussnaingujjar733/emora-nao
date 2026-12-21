@@ -159,7 +159,8 @@ def main():
 
             send(route, {"state": "started"})
             state, duration = run_clip(robot, step, motors, sensors, active_rest, clip, can_continue)
-            send(route, {"state": state, "simulated_ms": duration})
+            send(route, {"state": state, "simulated_ms": duration,
+                         "snapshot": joint_snapshot(motors, sensors)})
         except (URLError, TimeoutError) as error:
             print(f"Simulator connection unavailable: {error}", flush=True)
             next_poll = time.monotonic() + 2

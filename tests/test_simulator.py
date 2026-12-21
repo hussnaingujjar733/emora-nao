@@ -236,7 +236,10 @@ def test_stop_prevents_new_jobs_until_controller_confirms_rest(expressive_contro
     assert client.post(session + "/jobs/" + second + "/cancel").status_code == 204
     assert client.post(queue).status_code == 409
     assert client.post(controller + "/heartbeat", json=snapshot, headers=headers).json() == {"continue": False}
-    assert client.post(controller, json={"state": "cancelled", "simulated_ms": 384}, headers=headers).status_code == 204
+    settled = {"joints": [{**snapshot["joints"][0], "position": 0.0, "target": 0.0}]}
+    report = {"state": "cancelled", "simulated_ms": 384, "snapshot": settled}
+    assert client.post(controller, json=report, headers=headers).status_code == 204
+    assert client.get(prefix + "/joints").json() == settled
     assert client.post(queue).status_code == 201
     research = client.get("/api/sessions/" + turn["session_id"] + "/research").json()
     records = {row["run_id"]: row for row in research["playback"]}

@@ -117,6 +117,7 @@ class SimulatorEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state: Literal["started", "completed", "cancelled", "error"]
     simulated_ms: int = Field(default=0, ge=0, le=120000)
+    snapshot: JointSnapshot | None = None
 
 
 def simulator_router(store: EventStore, token: str | None, frame_dir: Path | None = None) -> APIRouter:
@@ -379,6 +380,7 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
 
     @router.post("/controller/jobs/{job_id}", status_code=204)
     def event(job_id: UUID, report: SimulatorEvent, x_emora_simulator_token: str | None = Header(default=None)):
+        nonlocal last_poll, joint_snapshot
         authenticate(x_emora_simulator_token)
         with lock:
             expire()
@@ -392,16 +394,18 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
                 job.update(state="started", changed_at=now,
                            queue_to_start_ms=round((now - job["queued_at"]) * 1000))
                 return
-            if report.state == "cancelled" and job["state"] == "cancelling":
-                finish(job, "cancelled", report.simulated_ms)
-                return
-            if report.state == "error" and job["state"] in {"claimed", "started", "cancelling"}:
-                finish(job, "error", report.simulated_ms)
-                return
-            if (report.state == "completed" and job["state"] in {"started", "cancelling"}
-                    and job["queue_to_start_ms"] is not None and report.simulated_ms > 0):
-                finish(job, "completed", report.simulated_ms)
-                return
-            raise HTTPException(409, "Unexpected simulator event.")
+            state = job["state"]
+            valid_terminal = (
+                (report.state == "cancelled" and state == "cancelling")
+                or (report.state == "error" and state in {"claimed", "started", "cancelling"})
+                or (report.state == "completed" and state in {"started", "cancelling"}
+                    and job["queue_to_start_ms"] is not None and report.simulated_ms > 0)
+            )
+            if not valid_terminal:
+                raise HTTPException(409, "Unexpected simulator event.")
+            if report.snapshot is not None:
+                last_poll = time.monotonic()
+                joint_snapshot = report.snapshot
+            finish(job, report.state, report.simulated_ms)
 
     return router
