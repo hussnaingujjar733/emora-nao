@@ -81,9 +81,14 @@ Use **Front**, **Three-quarter** or **Close-up** to frame the simulated NAO, or 
 
 ### Motion Studio
 
-Open **Motion Studio** while the expressive Webots controller is connected. The joint inspector lists the simulated motors and displays measured angles where Webots exposes a position sensor. The pose timeline edits the head and shoulders with up to four keyframes, a configurable duration, mirroring and reset. Save custom clips in the current browser and preview them beside the live NAO camera.
+Open **Motion Studio** while the expressive Webots controller is connected. The joint inspector lists the simulated motors and displays measured angles where Webots exposes a position sensor. The pose timeline edits the head and both arms with up to four keyframes, a configurable duration, mirroring and reset. Choose **Left arm** or **Right arm** to adjust the shoulder, elbow, wrist and grouped hand grip within the preview range. A keyframe retains adjustments from all joint groups. Save custom clips in the current browser and preview them beside the live NAO camera.
+
+Choose **Legs** to add paired hip, knee and ankle pitch to a keyframe. Start with **Knee bend**, then fine-tune the linked hip and ankle offsets. The live panel reports torso tilt and each foot's load. Leg playback requires support under both feet and checks balance again during motion and return to rest. A support failure interrupts the preview.
+
 
 **Voice commands** accepts typed or recorded instructions such as “turn your head left,” “raise your right hand,” and “bend your left knee a little.” Review the recorded transcript and choose **Move NAO**, or explicitly select **Run recognized commands**. The optional webcam preview stays in the browser. **Stop motion** requests cancellation and shows when the controller has returned to rest. Operator previews use Webots and run outside the A/B/C comparison.
+
+To replay a named clip, save it in the current browser and record or type “play my greeting” for a clip named **Greeting**. Review the matched clip and choose **Confirm playback**. Saved clips always wait for confirmation, including when recognized commands run automatically.
 
 ## Tests
 

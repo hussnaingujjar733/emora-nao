@@ -358,7 +358,7 @@ test('changes the live Webots camera and restores its default view', async ({ pa
   await expect(controls).toHaveCount(0);
 });
 
-test('edits and recalls a pose, then stops an acknowledged live voice command', async ({ page }) => {
+test('saves and mirrors a mixed arm and hand timeline, then stops an acknowledged voice command', async ({ page }) => {
   const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
   const simulator = '/api/simulator';
   const next = simulator + '/controller/next';
@@ -376,28 +376,42 @@ test('edits and recalls a pose, then stops an acknowledged live voice command', 
   await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
   const studio = page.getByRole('region', { name: 'Motion Studio' });
   await expect(studio.getByText('1 actuators online')).toBeVisible();
-  const offset = studio.getByRole('slider', { name: 'HeadYaw offset' });
+  const group = studio.getByRole('group', { name: 'Pose joint group' });
+  const slider = (axis: string) => studio.getByRole('slider', { name: axis + ' offset' });
+  const offset = slider('HeadYaw');
   await offset.press('ArrowRight');
+  await group.getByRole('button', { name: 'Left arm' }).click();
+  await slider('LElbowYaw').press('End');
+  await slider('LElbowRoll').press('Home');
+  await slider('LWristYaw').press('End');
+  await slider('LHandGrip').press('End');
   await studio.getByRole('button', { name: 'Add pose' }).click();
-  await offset.press('ArrowRight');
-  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Two head poses');
+  await studio.getByRole('button', { name: 'Mirror pose' }).click();
+  await group.getByRole('button', { name: 'Right arm' }).click();
+  await expect(slider('RElbowRoll')).toHaveValue('0.7');
+  await expect(slider('RWristYaw')).toHaveValue('-0.65');
+  await expect(slider('RHandGrip')).toHaveValue('0.45');
+  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Mirrored arm poses');
   await studio.getByRole('button', { name: 'Save clip' }).click();
   await expect(studio.getByText('Saved in this browser.')).toBeVisible();
 
   await page.reload();
   await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
-  await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Two head poses');
+  await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Mirrored arm poses');
   await expect(offset).toHaveValue('0.01');
   await studio.getByRole('button', { name: 'Pose 2' }).click();
-  await expect(offset).toHaveValue('0.02');
-  await studio.getByRole('button', { name: 'Mirror pose' }).click();
-  await expect(offset).toHaveValue('-0.02');
-  await studio.getByRole('button', { name: 'Mirror pose' }).click();
+  await expect(offset).toHaveValue('-0.01');
+  await group.getByRole('button', { name: 'Right arm' }).click();
+  await expect(slider('RElbowYaw')).toHaveValue('-0.55');
+  await expect(slider('RHandGrip')).toHaveValue('0.45');
   const poseResponse = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/poses');
   await studio.getByRole('button', { name: 'Preview in Webots' }).click();
   expect((await poseResponse).status()).toBe(201);
   const pose = await (await page.request.post(next, { headers, data: reading })).json();
-  expect(pose).toMatchObject({ gesture_id: 'CUSTOM_POSE', pose: { frames: [{ HeadYaw: 0.01 }, { HeadYaw: 0.02 }] } });
+  expect(pose).toMatchObject({ gesture_id: 'CUSTOM_POSE', pose: { frames: [
+    { HeadYaw: 0.01, LElbowYaw: 0.55, LElbowRoll: -0.7, LWristYaw: 0.65, LHandGrip: 0.45 },
+    { HeadYaw: -0.01, RElbowYaw: -0.55, RElbowRoll: 0.7, RWristYaw: -0.65, RHandGrip: 0.45 },
+  ] } });
   const poseReport = simulator + '/controller/jobs/' + pose.id;
   await page.request.post(poseReport, { headers, data: { state: 'started' } });
   await page.request.post(poseReport, { headers, data: { state: 'completed', simulated_ms: 1632 } });
@@ -419,4 +433,74 @@ test('edits and recalls a pose, then stops an acknowledged live voice command', 
   await expect(playback).toContainText('cancelling');
   await page.request.post(commandReport, { headers, data: { state: 'cancelled', simulated_ms: 256 } });
   await expect(studio.getByRole('status', { name: 'Command result' })).toHaveText('Motion stopped · Webots confirmed');
+});
+
+test('saves a linked leg pose and requires confirmation for a recorded clip request', async ({ context, page }) => {
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
+  const simulator = '/api/simulator';
+  const next = simulator + '/controller/next';
+  const reading = {
+    joints: [{ name: 'LKneePitch', position: 0, target: 0, minimum: -0.09, maximum: 2 }],
+    balance: { roll: 0, pitch: 0, left_force: 24, right_force: 24, stable: true },
+  };
+  await context.grantPermissions(['microphone']);
+  await page.request.post(next, { headers, data: reading });
+  await page.route('**/api/simulator/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), browser_view: true } });
+  });
+  await page.route('**/api/transcriptions', async route => {
+    expect(route.request().postDataBuffer()?.length).toBeGreaterThan(0);
+    await route.fulfill({ json: { text: 'Play my greeting!', audio_ms: 1000, transcription_ms: 30 } });
+  });
+  let launches = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === simulator + '/poses' && request.method() === 'POST') launches++;
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
+  const studio = page.getByRole('region', { name: 'Motion Studio' });
+  await studio.getByRole('button', { name: 'Legs', exact: true }).click();
+  await expect(studio.getByRole('status', { name: 'Leg balance' })).toHaveText('Both feet supported');
+  await studio.getByRole('slider', { name: 'LegKneePitch offset' }).press('End');
+  await studio.getByRole('slider', { name: 'LegHipPitch offset' }).press('ArrowRight');
+  await expect(studio.getByRole('slider', { name: 'LegAnklePitch offset' })).toHaveValue('-0.165');
+  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Greeting');
+  await studio.getByRole('button', { name: 'Save clip' }).click();
+  await expect(studio.getByText('Saved in this browser.')).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
+  await studio.getByRole('button', { name: 'Voice commands' }).click();
+  await studio.getByRole('textbox', { name: 'Motion command' }).fill('Play my missing clip');
+  await studio.getByRole('button', { name: 'Review clip' }).click();
+  await expect(studio.getByRole('status', { name: 'Command result' })).toContainText('saved in this browser');
+  await studio.getByRole('checkbox', { name: 'Run recognized commands' }).check();
+  await studio.getByRole('button', { name: 'Record command' }).click();
+  await expect(studio.getByRole('status', { name: 'Command microphone' })).toHaveText('recording');
+  // Give MediaRecorder a complete chunk from Chromium's prerecorded microphone before stopping.
+  await page.waitForTimeout(800);
+  await studio.getByRole('button', { name: 'Transcribe command' }).click();
+  const confirmation = studio.getByRole('group', { name: 'Confirm saved clip' });
+  await expect(confirmation.getByText('Greeting', { exact: true })).toBeVisible();
+  await expect(confirmation.getByText('1 keyframe · 1.6 s')).toBeVisible();
+  expect(launches).toBe(0);
+  await confirmation.getByRole('button', { name: 'Cancel replay' }).click();
+  await expect(confirmation).toHaveCount(0);
+  expect(launches).toBe(0);
+  await studio.getByRole('button', { name: 'Review clip' }).click();
+  await page.request.post(next, { headers, data: reading });
+  const queued = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/poses');
+  await confirmation.getByRole('button', { name: 'Confirm playback' }).click();
+  expect((await queued).status()).toBe(201);
+  expect(launches).toBe(1);
+  const pose = await (await page.request.post(next, { headers, data: reading })).json();
+  expect(pose).toMatchObject({
+    gesture_id: 'CUSTOM_POSE',
+    pose: { frames: [{ LegKneePitch: 0.32, LegHipPitch: -0.155, LegAnklePitch: -0.165 }] },
+  });
+  const report = simulator + '/controller/jobs/' + pose.id;
+  await page.request.post(report, { headers, data: { state: 'started' } });
+  await page.request.post(report, { headers, data: { state: 'completed', simulated_ms: 1632 } });
+  await expect(studio.getByRole('status', { name: 'Command result' })).toHaveText('Greeting replayed · Webots confirmed');
 });

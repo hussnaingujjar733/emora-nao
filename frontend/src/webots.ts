@@ -12,6 +12,10 @@ export type WebotsJob = {
 };
 
 export type JointReading = { name: string; position: number | null; target: number | null; minimum: number; maximum: number };
+export type BalanceReading = {
+  roll: number | null; pitch: number | null; left_force: number | null; right_force: number | null; stable: boolean;
+};
+export type JointSnapshot = { joints: JointReading[]; balance?: BalanceReading | null };
 export type PoseAxes = Record<string, [number, number]>;
 export type PoseProgram = { duration_ms: number; frames: Record<string, number>[] };
 

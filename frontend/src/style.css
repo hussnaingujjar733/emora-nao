@@ -207,3 +207,17 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .motion-actions button, .voice-motion .send { min-height:36px; }
 .speaker-camera { display:grid; justify-items:start; gap:9px; }
 .speaker-camera video { display:block; width:min(100%,290px); max-height:190px; background:#101a26; border:1px solid var(--line); border-radius:9px; }
+
+
+.pose-groups { display:flex; flex-wrap:wrap; gap:7px; }
+.pose-groups button { min-height:32px; }
+.pose-groups button[aria-pressed="true"] { border-color:#539b8c; color:var(--mint); background:#1b3a3b; }
+
+.leg-balance, .clip-confirm { padding:9px 10px; border:1px solid var(--line); border-radius:9px; background:#101a26; }
+.leg-balance { display:grid; gap:7px; }
+.leg-balance .joint-values { grid-template-columns:1fr 1.4fr; }
+.leg-balance [role="status"] { color:var(--mint); }
+.clip-confirm { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+.clip-confirm div { flex:1 1 7em; }
+.clip-confirm strong { font-size:13px; overflow-wrap:anywhere; }
+.clip-confirm .send { padding:0 10px; }

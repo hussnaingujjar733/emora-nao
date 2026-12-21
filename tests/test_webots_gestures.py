@@ -1,7 +1,10 @@
+import pytest
+
 from backend.gestures import validate_gesture
 from backend.simulator import EDITABLE_AXES, GESTURES_BY_PROFILE, OPERATOR_ACTIONS
 from simulation.webots.controllers.emora_nao.gesture_library import (
-    EDITABLE_AXES as CONTROLLER_AXES, MOTION_PROFILES, OPERATOR_CLIPS, OPERATOR_REST, manual_clip,
+    EDITABLE_AXES as CONTROLLER_AXES, HAND_GRIPS, MOTION_PROFILES, OPERATOR_CLIPS,
+    OPERATOR_REST, POSE_REST, manual_clip,
 )
 
 
@@ -40,3 +43,31 @@ def test_operator_contract_matches_the_webots_controller():
     assert clip.sample(0) == clip.sample(1) == {}
     assert clip.sample(1 / 3)["HeadYaw"] == 0.2
     assert clip.sample(2 / 3)["HeadYaw"] == -0.2
+
+
+def test_arm_keyframes_expand_grips_and_return_all_actuators_to_rest():
+    left = {"LElbowYaw": 0.3, "LElbowRoll": -0.6, "LWristYaw": 0.5}
+    right = {"RElbowYaw": -0.3, "RElbowRoll": 0.6, "RWristYaw": -0.5}
+    clip = manual_clip(2400, [{**left, "LHandGrip": 0.45}, {**right, "RHandGrip": 0.3}])
+    assert clip.sample(1 / 3) == {**left, **dict.fromkeys(HAND_GRIPS["LHandGrip"], 0.45)}
+    assert clip.sample(2 / 3) == {
+        **dict.fromkeys(left.keys() | set(HAND_GRIPS["LHandGrip"]), 0),
+        **right,
+        **dict.fromkeys(HAND_GRIPS["RHandGrip"], 0.3),
+    }
+    assert len(clip.excursions()) == 22
+    assert clip.excursions().keys() <= POSE_REST.keys()
+    assert clip.sample(1) == {}
+
+
+def test_leg_keyframes_expand_to_both_legs_and_reject_unlinked_targets():
+    pose = {"LegHipPitch": -0.13, "LegKneePitch": 0.24, "LegAnklePitch": -0.11, "RWristYaw": 0.3}
+    clip = manual_clip(2400, [pose])
+    assert clip.sample(0.5) == {
+        "LHipPitch": -0.13, "RHipPitch": -0.13, "LKneePitch": 0.24, "RKneePitch": 0.24,
+        "LAnklePitch": -0.11, "RAnklePitch": -0.11, "RWristYaw": 0.3,
+    }
+    assert clip.sample(1) == {}
+    assert clip.excursions().keys() <= POSE_REST.keys()
+    with pytest.raises(ValueError, match="tilt the feet"):
+        manual_clip(2400, [{**pose, "LegAnklePitch": -0.02}])
