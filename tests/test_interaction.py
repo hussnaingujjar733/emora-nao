@@ -88,6 +88,48 @@ def test_interpretation(text, emotion, uncertain):
     assert (result.emotion, result.uncertain) == (emotion, uncertain)
 
 
+@pytest.mark.parametrize("text,emotion,uncertain", [
+    ("I didn't see this coming. The gallery picked my painting.", Emotion.SURPRISE, False),
+    ("That came out of the blue; the band added a second date.", Emotion.SURPRISE, False),
+    ("I was caught off guard when my neighbor returned my book.", Emotion.SURPRISE, False),
+    ("The invitation was the last thing I expected in the post.", Emotion.SURPRISE, False),
+    ("I'm counting down the days to the pottery fair.", Emotion.EXCITEMENT, False),
+    ("I can hardly wait to show my sketchbook.", Emotion.EXCITEMENT, False),
+    ("I've been looking forward to the botanical garden all week.", Emotion.EXCITEMENT, False),
+    ("I'm counting down the days until the move, but I'm worried about the journey.", Emotion.NEUTRAL, True),
+    ("That caught me off guard, but I don't know how I feel about it.", Emotion.NEUTRAL, True),
+    ("I never saw that coming. Maybe I'll feel differently tomorrow.", Emotion.NEUTRAL, True),
+    ("I'm not looking forward to my next appointment.", Emotion.NEUTRAL, False),
+    ("She said she was looking forward to the workshop.", Emotion.NEUTRAL, False),
+    ('She wrote, "I did not see that coming."', Emotion.NEUTRAL, False),
+    ('Her email said, "I opened the first letter. I never saw that coming."', Emotion.NEUTRAL, False),
+    ("I am counting the days until the renovation starts?", Emotion.NEUTRAL, False),
+    ("The school trip starts next Tuesday.", Emotion.NEUTRAL, False),
+])
+def test_indirect_affect_development_cases(text, emotion, uncertain):
+    result = interpret(text, None)
+    assert (result.emotion, result.uncertain) == (emotion, uncertain)
+
+
+def test_indirect_affect_is_used_for_adaptation_and_repair_only_in_c(client):
+    anticipation = "I am counting down the days until our art class."
+    for condition in ("A", "B", "C"):
+        session = str(uuid4())
+        first = client.post("/api/interactions", json={
+            "text": anticipation, "condition": condition, "session_id": session,
+        }).json()
+        correction = send(client, "Actually, that caught me off guard.", session)
+        assert not first["gesture"]["physical_approved"] and not correction["gesture"]["physical_approved"]
+        if condition == "C":
+            assert first["gesture"]["id"] == "EXCITEMENT_01"
+            assert correction["previous_emotion"] == "excitement"
+            assert correction["gesture"]["id"] == "SURPRISE_01"
+            assert correction["metrics"]["repair"]
+        else:
+            assert first["gesture"]["id"] == correction["gesture"]["id"] == "NEUTRAL_01"
+            assert not correction["metrics"]["repair"]
+
+
 @pytest.mark.parametrize("text,emotion,gesture", [
     ("I'm angry.", "anger", "CONCERN_01"),
     ("I'm frustrated.", "frustration", "CONCERN_01"),

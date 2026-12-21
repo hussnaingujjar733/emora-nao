@@ -47,6 +47,24 @@ CUES = {
 
 OUTCOMES = {Emotion.JOY: r"passed", Emotion.SADNESS: r"failed"}
 
+# Match a speaker's own statement, including a correction at the start of a sentence.
+STATEMENT_START = r"(?:^|(?<=[.!?;]))\s*(?:(?:actually|to clarify|i meant|no)\b[, ]+\s*)?(?=[^.!?;]*(?:[.!;]|$))"
+INDIRECT_CUES = {
+    Emotion.SURPRISE: re.compile(STATEMENT_START + r"(?:(?:this|that|it) "
+                               r"(?:came out of (?:nowhere|the blue)|caught me off guard|took me by surprise)"
+                               r"|i (?:(?:(?:didn't|did not) see|never saw) (?:this|that|it) coming"
+                               r"|(?:(?:didn't|did not) expect|never expected) (?:this|that|it)"
+                               r"|was (?:caught off guard|taken aback))"
+                               r"|(?:this|that|it|the [a-z]+(?: [a-z]+){0,3}) was the last thing i expected)\b"),
+    Emotion.EXCITEMENT: re.compile(STATEMENT_START + r"(?:i can hardly wait"
+                                 r"|i(?: am|'m) (?:eager to|looking forward to|counting (?:down )?the days (?:to|until))"
+                                 r"|i've been looking forward to)\b"),
+}
+HEDGES = re.compile(r"\b(?:i guess|maybe|i don't know|it's complicated)\b")
+THIRD_PERSON_REPORT = re.compile(r"(?:he|she|they|my [a-z]+) (?:said|wrote|explained|told me) "
+                                 r"(?:that )?(?:he|she|they) (?P<statement>[^.!?;]+)[.!]?")
+
+
 
 def states_emotion(text: str, emotion: Emotion) -> bool:
     cue = CUES.get(emotion)
@@ -56,6 +74,25 @@ def states_emotion(text: str, emotion: Emotion) -> bool:
     ))
 
 
+def indirect_matches(text: str) -> list[tuple[Emotion, str]]:
+    # Preserve offsets while ignoring quotations, including quoted multi-sentence speech.
+    unquoted = re.sub(r'["“][^"”]*["”]', lambda match: " " * len(match.group()), text)
+    return [(emotion, text[match.start():match.end()])
+            for emotion, pattern in INDIRECT_CUES.items() for match in pattern.finditer(unquoted)]
+
+
+def supports_emotion(text: str, emotion: Emotion) -> bool:
+    return states_emotion(text, emotion) or (
+        emotion in INDIRECT_CUES and
+        any(candidate == emotion for candidate, _ in indirect_matches(text.lower().replace("’", "'")))
+    )
+
+
+def reports_third_person(text: str) -> bool:
+    report = THIRD_PERSON_REPORT.fullmatch(text.lower().replace("’", "'"))
+    return bool(report and not re.search(r"\b(?:i|me|my)\b", report["statement"]))
+
+
 def interpret(text: str, previous: Emotion | None) -> Interpretation:
     normalized = text.lower().replace("’", "'")
     correction = previous is not None and bool(
@@ -63,14 +100,20 @@ def interpret(text: str, previous: Emotion | None) -> Interpretation:
     )
     candidates = {emotion for emotion, pattern in CUES.items()
                   if re.search(rf"\b(?:{pattern})\b", normalized)}
+    idioms = indirect_matches(normalized)
+    candidates.update(emotion for emotion, _ in idioms)
     if not any(states_emotion(normalized, emotion) for emotion in candidates):
         candidates.update(emotion for emotion, pattern in OUTCOMES.items()
                           if re.search(rf"\b{pattern}\b", normalized))
-    negated = candidates and re.search(r"\b(?:not|never|hardly)\b|n't\b", normalized.replace("can't wait", ""))
-    if len(candidates) > 1 or negated:
+    # Negation inside an idiom concerns the expectation or wait. Other negations still signal ambiguity.
+    outside_idioms = normalized.replace("can't wait", "")
+    for _, phrase in idioms:
+        outside_idioms = outside_idioms.replace(phrase, " ", 1)
+    negated = candidates and re.search(r"\b(?:not|never|hardly)\b|n't\b", outside_idioms)
+    if len(candidates) > 1 or negated or (idioms and HEDGES.search(normalized)):
         return Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
                               clarification="How are you feeling about what happened?")
-    if not candidates and re.search(r"\b(?:i guess|maybe|i don't know|it's complicated)\b", normalized):
+    if not candidates and HEDGES.search(normalized):
         return Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
                               clarification="Would you like to tell me a bit more about how you feel?")
     return Interpretation(emotion=next(iter(candidates), Emotion.NEUTRAL),

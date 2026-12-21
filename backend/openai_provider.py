@@ -48,12 +48,21 @@ def dialogue_prompt(interpretation: Interpretation, condition: Condition) -> str
     )
     if condition == Condition.B:
         return prompt + "Respond to the substance without interpreting emotions. Use neutral, false, false for the metadata."
+    evidence = f"Local provisional interpretation: {interpretation.model_dump_json()}"
+    if interpretation.emotion == Emotion.NEUTRAL and not interpretation.uncertain:
+        evidence = (
+            "The local check found no clear cue. Infer from what the speaker says happened or is about to happen. "
+            "An outcome that contrasts with what the speaker expected can signal surprise. "
+            "Eager anticipation of a positive future event can signal excitement. "
+            "Joy can follow a good outcome already obtained. A plain event report, a hypothetical feeling, "
+            "or someone else's emotion is insufficient evidence. Use neutral when the speaker's feeling is unclear."
+        )
     return prompt + (
         "Infer only provisional user emotion in context. Watch for sarcasm, negation, and mixed cues. "
         "Respect directly stated feelings. Distinguish fear from worry and relief from joy. "
         "Mark uncertainty when plausible meanings differ, and ask a short question. "
         "Mark correction only when the user explicitly revises an earlier interpretation, and acknowledge it. "
-        f"Local provisional interpretation: {interpretation.model_dump_json()}"
+        + evidence
     )
 
 

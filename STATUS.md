@@ -86,3 +86,8 @@ Motion Studio projects 13 joint pivots from the running NAO V5 into the matching
 ## Reviewed emotion clips
 
 Motion Studio can assign an exact, successfully previewed clip to Joy, Concern or Relief. The native Webots controller plays matched clips for standalone Condition C turns and applies the same pose and balance checks used by manual previews. Uncertain turns, unavailable clips, A/B conditions and named scenarios use their existing gesture policies. Session JSON and CSV record the reviewed clip ID and expression alongside the timing record when a custom clip is selected for Webots playback.
+
+
+## Indirect surprise and excitement
+
+Condition C recognizes supported indirect expressions such as “I never saw that coming” and “I can hardly wait”. The adaptive model receives guidance on expectation and anticipation when the local rules find no clear cue. Conflict and correction checks run before the interaction selects an approved gesture. Condition A and B keep their neutral gesture policy.
