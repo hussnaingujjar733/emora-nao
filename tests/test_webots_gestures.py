@@ -1,3 +1,5 @@
+import pytest
+
 from backend.gestures import validate_gesture
 from backend.simulator import EDITABLE_AXES, GESTURES_BY_PROFILE, OPERATOR_ACTIONS
 from simulation.webots.controllers.emora_nao.gesture_library import (
@@ -56,3 +58,16 @@ def test_arm_keyframes_expand_grips_and_return_all_actuators_to_rest():
     assert len(clip.excursions()) == 22
     assert clip.excursions().keys() <= POSE_REST.keys()
     assert clip.sample(1) == {}
+
+
+def test_leg_keyframes_expand_to_both_legs_and_reject_unlinked_targets():
+    pose = {"LegHipPitch": -0.13, "LegKneePitch": 0.24, "LegAnklePitch": -0.11, "RWristYaw": 0.3}
+    clip = manual_clip(2400, [pose])
+    assert clip.sample(0.5) == {
+        "LHipPitch": -0.13, "RHipPitch": -0.13, "LKneePitch": 0.24, "RKneePitch": 0.24,
+        "LAnklePitch": -0.11, "RAnklePitch": -0.11, "RWristYaw": 0.3,
+    }
+    assert clip.sample(1) == {}
+    assert clip.excursions().keys() <= POSE_REST.keys()
+    with pytest.raises(ValueError, match="tilt the feet"):
+        manual_clip(2400, [{**pose, "LegAnklePitch": -0.02}])

@@ -115,6 +115,17 @@ for side, name in (("L", "BEND_LEFT_KNEE"), ("R", "BEND_RIGHT_KNEE")):
     OPERATOR_CLIPS[name] = motion_clip(1920, (0.38, pose), (0.64, pose))
 
 
+LEG_AXES = {
+    "LegHipPitch": (-0.19, 0.0),
+    "LegKneePitch": (0.0, 0.32),
+    "LegAnklePitch": (-0.19, 0.0),
+}
+LEG_MOTORS = {
+    axis: ("L" + axis.removeprefix("Leg"), "R" + axis.removeprefix("Leg"))
+    for axis in LEG_AXES
+}
+
+
 EDITABLE_AXES = {
     "HeadYaw": (-0.55, 0.55),
     "HeadPitch": (-0.24, 0.24),
@@ -130,6 +141,7 @@ EDITABLE_AXES = {
     "RWristYaw": (-0.65, 0.65),
     "LHandGrip": (0.0, 0.45),
     "RHandGrip": (0.0, 0.45),
+    **LEG_AXES,
 }
 
 
@@ -141,6 +153,7 @@ POSE_REST = {
     **EXPRESSIVE_REST,
     **{side + joint: 0.0 for side in ("L", "R") for joint in ("ElbowYaw", "ElbowRoll", "WristYaw")},
     **{joint: 0.0 for fingers in HAND_GRIPS.values() for joint in fingers},
+    **{joint: 0.0 for pair in LEG_MOTORS.values() for joint in pair},
 }
 
 
@@ -154,7 +167,11 @@ def manual_clip(duration, frames):
             bounds = EDITABLE_AXES.get(name)
             if bounds is None or not math.isfinite(angle) or not bounds[0] <= angle <= bounds[1]:
                 raise ValueError("Unsupported joint or angle.")
-            for joint in HAND_GRIPS.get(name, (name,)):
+            joints = LEG_MOTORS[name] if name in LEG_MOTORS else HAND_GRIPS.get(name, (name,))
+            for joint in joints:
                 offsets[joint] = angle
+        hip, knee, ankle = (frame.get(axis, 0.0) for axis in LEG_AXES)
+        if abs(hip + knee + ankle) > 0.008 or abs(hip - ankle) > 0.061:
+            raise ValueError("Linked leg targets would tilt the feet.")
         poses.append((index / (len(frames) + 1), offsets))
     return motion_clip(duration, *poses)

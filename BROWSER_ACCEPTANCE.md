@@ -22,3 +22,9 @@ Repeat on available Chrome, Firefox and Safari devices. The browser reports life
 ### Arm and hand animation
 
 In **Pose timeline**, choose **Left arm** and adjust **Elbow bend**, **Wrist turn** and **Hand grip**. Add a second pose and mirror it to the right arm. Save and reload the clip, then preview it. Confirm the selected side moves in each keyframe, the fingers curl and release, and NAO returns to rest after the final pose.
+
+### Linked legs and saved voice replay
+
+1. Choose **Pose timeline → Legs** and increase **Knee bend**. Verify that both ankles and hips adjust with it. Adjust one linked slider and confirm the other compensates.
+2. Add an arm pose, save the clip as **Greeting** and reload the page. In **Voice commands**, record “play my greeting” and choose **Transcribe command**. If necessary, correct the transcript and select **Review clip**.
+3. Confirm that NAO remains at rest until **Confirm playback** is selected. Then watch the saved sequence, check for support under both feet and choose **Stop motion** during a second replay. Confirm Webots shows that the robot has settled.

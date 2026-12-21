@@ -11,6 +11,7 @@ from controller import Motor, Robot
 from gesture_library import MOTION_PROFILES, OPERATOR_CLIPS, OPERATOR_REST, POSE_REST, manual_clip
 
 POLL_SECONDS = 0.10
+BALANCE_SENSORS = ("StudioTorso", "LFsr", "RFsr")
 
 
 def request(base, token, profile, route, payload=None):
@@ -35,39 +36,80 @@ def joint_snapshot(motors, sensors):
     ]}
 
 
-def at_rest(sensors, rest):
-    return all(abs(sensors[name].getValue() - angle) < 0.10 for name, angle in rest.items())
+def balance_reading(devices):
+    if len(devices) != len(BALANCE_SENSORS):
+        return None
+    imu, left, right = (devices[name] for name in BALANCE_SENSORS)
+    angles = imu.getRollPitchYaw()
+    roll, pitch = (finite_reading(value) for value in angles[:2])
+    left_force, right_force = (finite_reading(abs(foot.getValues()[2])) for foot in (left, right))
+    stable = (
+        roll is not None and pitch is not None and math.hypot(roll, pitch) <= 0.18
+        and left_force is not None and right_force is not None and min(left_force, right_force) >= 2.0
+    )
+    return {"roll": roll, "pitch": pitch, "left_force": left_force, "right_force": right_force,
+            "stable": stable}
 
 
-def restore_rest(robot, step, motors, sensors, rest, started, outcome):
-    for name, angle in rest.items():
-        motors[name].setPosition(angle)
-    deadline = robot.getTime() + 1.2
+def at_rest(sensors, rest, tolerance=0.10):
+    return all(abs(sensors[name].getValue() - angle) < tolerance for name, angle in rest.items())
+
+
+def restore_rest(robot, step, motors, sensors, rest, started, outcome, balance_check=None):
+    transition_start = robot.getTime()
+    initial = {}
+    if balance_check:
+        for name, angle in rest.items():
+            measured = sensors[name].getValue()
+            initial[name] = measured if math.isfinite(measured) else angle
+    else:
+        for name, angle in rest.items():
+            motors[name].setPosition(angle)
+    deadline = transition_start + 1.8
     while robot.step(step) != -1:
-        elapsed = round((robot.getTime() - started) * 1000)
-        if at_rest(sensors, rest):
+        now = robot.getTime()
+        elapsed = round((now - started) * 1000)
+        if balance_check:
+            progress = min(1.0, (now - transition_start) / 0.60)
+            blend = progress * progress * (3 - 2 * progress)
+            for name, angle in rest.items():
+                motors[name].setPosition(initial[name] * (1 - blend) + angle * blend)
+            settled = progress == 1 and at_rest(sensors, rest, 0.045) and balance_check()
+        else:
+            settled = at_rest(sensors, rest)
+        if settled:
             return outcome, elapsed
-        if robot.getTime() >= deadline:
+        if now >= deadline:
             return "error", elapsed
     return "error", 0
 
 
-def run_clip(robot, step, motors, sensors, rest, clip, can_continue):
+def run_clip(robot, step, motors, sensors, rest, clip, can_continue, balance_check=None):
     duration = clip.duration_ms
     peaks = clip.excursions()
     started = robot.getTime()
     initial_pose = {name: sensors[name].getValue() for name in peaks}
     excursion = dict.fromkeys(peaks, 0.0)
     next_poll = 0.0
+    unstable_since = None
     while robot.step(step) != -1:
+        simulated = robot.getTime()
+        if balance_check:
+            if balance_check():
+                unstable_since = None
+            elif unstable_since is None:
+                unstable_since = simulated
+            elif simulated - unstable_since >= 0.16:
+                print("Leg preview lost balance. Returning to rest.", flush=True)
+                return restore_rest(robot, step, motors, sensors, rest, started, "error", balance_check)
         now = time.monotonic()
         if now >= next_poll:
             next_poll = now + POLL_SECONDS
             try:
                 if not can_continue():
-                    return restore_rest(robot, step, motors, sensors, rest, started, "cancelled")
+                    return restore_rest(robot, step, motors, sensors, rest, started, "cancelled", balance_check)
             except (URLError, TimeoutError):
-                return restore_rest(robot, step, motors, sensors, rest, started, "error")
+                return restore_rest(robot, step, motors, sensors, rest, started, "error", balance_check)
         elapsed = (robot.getTime() - started) * 1000
         phase = min(1.0, elapsed / duration)
         offsets = clip.sample(phase)
@@ -78,7 +120,8 @@ def run_clip(robot, step, motors, sensors, rest, clip, can_continue):
         if phase < 1:
             continue
         moved = all(excursion[name] >= peak * 0.35 for name, peak in peaks.items())
-        settled = at_rest(sensors, rest)
+        settled = (at_rest(sensors, rest, 0.045 if balance_check else 0.10)
+                   and (not balance_check or balance_check()))
         if moved and settled or elapsed >= duration + 800:
             return ("completed" if moved and settled else "error"), round(elapsed)
     return "error", 0
@@ -109,8 +152,12 @@ def main():
     step = int(robot.getBasicTimeStep())
     motors = {}
     sensors = {}
+    balance_devices = {}
     for index in range(robot.getNumberOfDevices()):
         device = robot.getDeviceByIndex(index)
+        if device.getName() in BALANCE_SENSORS:
+            balance_devices[device.getName()] = device
+            device.enable(step)
         if isinstance(device, Motor) and device.getType() == Motor.ROTATIONAL:
             name = device.getName()
             motors[name] = device
@@ -124,19 +171,32 @@ def main():
     def send(route, payload):
         return request(base, token, profile, route, payload)
 
+
+    def snapshot():
+        current = joint_snapshot(motors, sensors)
+        balance = balance_reading(balance_devices)
+        if balance is not None:
+            current["balance"] = balance
+        return current
+
+    def standing():
+        balance = balance_reading(balance_devices)
+        return bool(balance and balance["stable"])
+
     next_poll = 0.0
     while robot.step(step) != -1:
         if time.monotonic() < next_poll:
             continue
         next_poll = time.monotonic() + POLL_SECONDS
         try:
-            job = send("/next", joint_snapshot(motors, sensors))
+            job = send("/next", snapshot())
             if job is None:
                 continue
             route = "/jobs/" + job["id"]
             gesture_id = job["gesture_id"]
             clip = clips.get(gesture_id)
             active_rest = rest
+            balance_check = None
             if clip is None and profile == "expressive-v2" and gesture_id in OPERATOR_CLIPS:
                 clip = OPERATOR_CLIPS[gesture_id]
                 active_rest = {name: OPERATOR_REST[name] for name in clip.excursions()}
@@ -145,6 +205,8 @@ def main():
                     pose = job["pose"]
                     clip = manual_clip(pose["duration_ms"], pose["frames"])
                     active_rest = {name: POSE_REST[name] for name in clip.excursions()}
+                    if any(name.startswith("Leg") for frame in pose["frames"] for name in frame):
+                        balance_check = standing
                 except (KeyError, TypeError, ValueError):
                     clip = None
             if clip is None or any(name not in sensors for name in active_rest):
@@ -154,13 +216,17 @@ def main():
                 send(route, {"state": "error"})
                 continue
 
+            if balance_check and not balance_check():
+                send(route, {"state": "error", "snapshot": snapshot()})
+                continue
+
             def can_continue():
-                return send(route + "/heartbeat", joint_snapshot(motors, sensors))["continue"]
+                return send(route + "/heartbeat", snapshot())["continue"]
 
             send(route, {"state": "started"})
-            state, duration = run_clip(robot, step, motors, sensors, active_rest, clip, can_continue)
+            state, duration = run_clip(robot, step, motors, sensors, active_rest, clip, can_continue, balance_check)
             send(route, {"state": state, "simulated_ms": duration,
-                         "snapshot": joint_snapshot(motors, sensors)})
+                         "snapshot": snapshot()})
         except (URLError, TimeoutError) as error:
             print(f"Simulator connection unavailable: {error}", flush=True)
             next_poll = time.monotonic() + 2

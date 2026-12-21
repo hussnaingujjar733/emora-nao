@@ -37,6 +37,11 @@ Solid {
 Nao {
   controller "emora_nao"
   version "V5 (red)"
+  bodySlot [
+    InertialUnit {
+      name "StudioTorso"
+    }
+  ]
 }
 
 Robot {

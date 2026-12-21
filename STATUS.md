@@ -73,3 +73,7 @@ Motion Studio shows the simulator's reported joints, edits and saves head and sh
 ## Arm and hand pose editing
 
 Motion Studio has left and right arm groups with elbow rotation, elbow bend, wrist yaw and a grouped finger grip. A single keyframe can contain both arms and the head. Mirroring accounts for axis direction and leaves grip intensity intact. The saved clip format retains clips authored before this change. Webots validates operator previews against its joint limits before execution.
+
+## Linked leg keyframes and saved voice replay
+
+The pose editor links both hips, knees and ankles in the sagittal plane, displays torso tilt and foot loads, and gates leg previews on support under both feet. Webots checks for balance loss during playback, ramps to rest after Stop and confirms the settled posture. The same saved clip can be reopened through Motion Studio's typed or recorded voice commands. The browser matches the name locally and displays an explicit confirmation before sending the clip to Webots.

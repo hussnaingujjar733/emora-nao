@@ -272,3 +272,30 @@ def test_pose_editor_validates_every_axis_and_the_keyframe_timing(expressive_con
     assert client.post(hello, json=snapshot, headers=headers).json() == {
         "id": queued.json()["id"], "gesture_id": "CUSTOM_POSE", "pose": program,
     }
+
+
+def test_paired_leg_pose_requires_balance_telemetry_and_level_foot_targets(expressive_controller):
+    client, headers, snapshot = expressive_controller
+    prefix = "/api/simulator"
+    hello, poses = prefix + "/controller/next", prefix + "/poses"
+    frame = {"LegHipPitch": -0.13, "LegKneePitch": 0.24, "LegAnklePitch": -0.11, "LWristYaw": 0.24}
+    program = {"duration_ms": 2400, "frames": [frame]}
+    client.post(hello, json=snapshot, headers=headers)
+    assert client.post(poses, json=program).status_code == 503
+    balance = {"roll": 0.0, "pitch": 0.01, "left_force": 0.0, "right_force": 24.0, "stable": False}
+    client.post(hello, json={**snapshot, "balance": balance}, headers=headers)
+    assert client.post(poses, json=program).status_code == 409
+    ready = {**snapshot, "balance": {**balance, "left_force": 24.0, "stable": True}}
+    client.post(hello, json=ready, headers=headers)
+    assert client.get(prefix + "/joints").json() == ready
+    for invalid in (
+        {**frame, "LegAnklePitch": -0.05},
+        {**frame, "LegHipPitch": -0.18, "LegAnklePitch": -0.06},
+        {**frame, "RKneePitch": 0.1},
+    ):
+        assert client.post(poses, json={**program, "frames": [invalid]}).status_code == 422
+    queued = client.post(poses, json=program)
+    assert queued.status_code == 201
+    assert client.post(hello, json=ready, headers=headers).json() == {
+        "id": queued.json()["id"], "gesture_id": "CUSTOM_POSE", "pose": program,
+    }

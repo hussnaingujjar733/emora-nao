@@ -36,6 +36,13 @@ COMMAND_PATTERNS = (
 )
 
 
+LEG_AXES = {
+    "LegHipPitch": (-0.19, 0.0),
+    "LegKneePitch": (0.0, 0.32),
+    "LegAnklePitch": (-0.19, 0.0),
+}
+
+
 # These offsets are for human-authored Webots preview clips.
 EDITABLE_AXES = {
     "HeadYaw": (-0.55, 0.55),
@@ -52,6 +59,7 @@ EDITABLE_AXES = {
     "RWristYaw": (-0.65, 0.65),
     "LHandGrip": (0.0, 0.45),
     "RHandGrip": (0.0, 0.45),
+    **LEG_AXES,
 }
 
 
@@ -84,7 +92,13 @@ class PosePreview(BaseModel):
                 bounds = EDITABLE_AXES.get(name)
                 if bounds is None or not math.isfinite(angle) or not bounds[0] <= angle <= bounds[1]:
                     raise ValueError("The pose contains an unsupported joint or angle.")
+            hip, knee, ankle = (frame.get(axis, 0.0) for axis in LEG_AXES)
+            if abs(hip + knee + ankle) > 0.008 or abs(hip - ankle) > 0.061:
+                raise ValueError("Link the hip, knee and ankle offsets to keep the feet level.")
         return self
+
+    def uses_legs(self):
+        return any(LEG_AXES.keys() & frame.keys() for frame in self.frames)
 
 
 class JointReading(BaseModel):
@@ -96,9 +110,19 @@ class JointReading(BaseModel):
     maximum: float = Field(allow_inf_nan=False)
 
 
+class BalanceReading(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    roll: float | None = Field(allow_inf_nan=False)
+    pitch: float | None = Field(allow_inf_nan=False)
+    left_force: float | None = Field(ge=0, allow_inf_nan=False)
+    right_force: float | None = Field(ge=0, allow_inf_nan=False)
+    stable: bool
+
+
 class JointSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     joints: list[JointReading] = Field(max_length=96)
+    balance: BalanceReading | None = None
 
 
 class CameraView(BaseModel):
@@ -225,7 +249,7 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             except OSError:
                 raise HTTPException(503, "Could not update the Webots camera view.") from None
 
-    @router.get("/joints", response_model=JointSnapshot)
+    @router.get("/joints", response_model=JointSnapshot, response_model_exclude_unset=True)
     def read_joints():
         with lock:
             if joint_snapshot is None or not controller_connected():
@@ -286,6 +310,11 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     def pose_preview(payload: PosePreview):
         with lock:
             check_motion_tools()
+            if payload.uses_legs():
+                if joint_snapshot.balance is None:
+                    raise HTTPException(503, "Start the Webots controller with balance sensors before previewing leg poses.")
+                if not joint_snapshot.balance.stable:
+                    raise HTTPException(409, "Wait until the torso is upright and both feet have support.")
             return enqueue("CUSTOM_POSE", operator=True, pose=payload)
 
     @router.post("/commands", status_code=201)
