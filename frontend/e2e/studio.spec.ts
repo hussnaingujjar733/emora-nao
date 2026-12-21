@@ -585,3 +585,92 @@ test('selects a wrist and linked knee controls from the live joint overlay', asy
   await markerToggle.click();
   await expect(wrist).toBeVisible();
 });
+
+test('assigns a reviewed clip, keeps it after reload, and scopes it to live adaptive turns', async ({ page }) => {
+  await page.addInitScript(() => {
+    let current: SpeechSynthesisUtterance;
+    window.speechSynthesis.speak = utterance => { current = utterance; };
+    window.speechSynthesis.cancel = () => current?.dispatchEvent(new Event('end'));
+    window.addEventListener('expression-clip-speech', event => {
+      current.dispatchEvent(new Event((event as CustomEvent<string>).detail));
+    });
+  });
+  const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
+  const simulator = '/api/simulator';
+  const next = simulator + '/controller/next';
+  const reading = { joints: [{ name: 'HeadYaw', position: 0, target: 0, minimum: -2, maximum: 2 }] };
+  await page.request.post(next, { headers, data: reading });
+  await page.route('**/api/simulator/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), browser_view: true } });
+  });
+
+  async function completeJob(expected: string) {
+    const ticket = await (await page.request.post(next, { headers, data: reading })).json();
+    expect(ticket.gesture_id).toBe(expected);
+    const report = simulator + '/controller/jobs/' + ticket.id;
+    expect((await page.request.post(report, { headers, data: { state: 'started' } })).status()).toBe(204);
+    expect((await page.request.post(report, { headers, data: { state: 'completed', simulated_ms: 1600 } })).status()).toBe(204);
+    return ticket;
+  }
+
+  await page.goto('/');
+  const motionStudio = page.getByRole('button', { name: 'Motion Studio', exact: true });
+  await motionStudio.click();
+  const studio = page.getByRole('region', { name: 'Motion Studio' });
+  await expect(studio.getByText('1 actuators online')).toBeVisible();
+  const offset = studio.getByRole('slider', { name: 'HeadYaw offset' });
+  await offset.press('End');
+  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Joy turn');
+  await studio.getByRole('button', { name: 'Save clip' }).click();
+  const assign = studio.getByRole('button', { name: 'Assign clip' });
+  await expect(assign).toBeDisabled();
+  const poseQueued = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/poses');
+  await studio.getByRole('button', { name: 'Preview in Webots' }).click();
+  expect((await poseQueued).status()).toBe(201);
+  expect((await completeJob('CUSTOM_POSE')).pose.frames).toEqual([{ HeadYaw: 0.55 }]);
+  await expect(assign).toBeEnabled();
+  await offset.press('Home');
+  await expect(assign).toBeDisabled();
+  await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Joy turn');
+  await assign.click();
+  await expect(studio.getByText('Joy turn assigned to Joy.')).toBeVisible();
+
+  await page.reload();
+  const playback = page.getByRole('status', { name: 'Webots playback' });
+  for (const [condition, gesture] of [['C', 'CUSTOM_POSE'], ['A', 'NEUTRAL_01'], ['B', 'NEUTRAL_01']]) {
+    const selected = page.getByRole('combobox', { name: 'Condition' });
+    await selected.selectOption(condition);
+    await page.request.post(next, { headers, data: reading });
+    const queued = page.waitForResponse(item => item.url().includes('/api/simulator/sessions/') && item.request().method() === 'POST');
+    await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
+    await page.getByRole('button', { name: 'Send' }).click();
+    const request = await queued;
+    expect(request.status()).toBe(201);
+    if (condition === 'C') expect(request.request().postDataJSON().expression_clip_id).toBeTruthy();
+    else expect(request.request().postDataJSON().expression_clip_id).toBeUndefined();
+    await completeJob(gesture);
+    await expect(playback).toContainText(condition === 'C' ? 'completed · Joy turn' : 'completed · 1600 ms');
+    if (condition === 'C') {
+      await expect(page.getByText('REVIEWED WEBOTS CLIP')).toBeVisible();
+      const timeline = page.getByRole('list', { name: 'Playback events' });
+      await page.getByRole('button', { name: 'Read reply' }).click();
+      await expect(timeline).toContainText('Speech requested');
+      await expect(timeline).not.toContainText('Webots gesture requested');
+      const synced = page.waitForResponse(item => item.url().includes('/api/simulator/sessions/') && item.request().method() === 'POST');
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('expression-clip-speech', { detail: 'start' })));
+      expect((await synced).request().postDataJSON().expression_clip_id).toBe(request.request().postDataJSON().expression_clip_id);
+      await completeJob('CUSTOM_POSE');
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('expression-clip-speech', { detail: 'end' })));
+      await expect(timeline).toContainText('Playback completed');
+    }
+    await page.getByRole('button', { name: 'New session' }).click();
+  }
+
+  await motionStudio.click();
+  await studio.getByRole('button', { name: 'Remove Joy clip' }).click();
+  await expect(studio.getByText('Joy clip removed.')).toBeVisible();
+  await page.reload();
+  await motionStudio.click();
+  await expect(studio.getByRole('button', { name: 'Remove Joy clip' })).toHaveCount(0);
+});

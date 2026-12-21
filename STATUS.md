@@ -81,3 +81,8 @@ The pose editor links both hips, knees and ankles in the sagittal plane, display
 ## Clickable Webots joint overlay
 
 Motion Studio projects 13 joint pivots from the running NAO V5 into the matching camera frame. A selected marker opens the measured and commanded values and the related head, arm or linked-leg slider. The layer follows orbit, zoom and motion. The camera retains its last image and temporarily suspends the overlay when fresh frames are unavailable.
+
+
+## Reviewed emotion clips
+
+Motion Studio can assign an exact, successfully previewed clip to Joy, Concern or Relief. The native Webots controller plays matched clips for standalone Condition C turns and applies the same pose and balance checks used by manual previews. Uncertain turns, unavailable clips, A/B conditions and named scenarios use their existing gesture policies. Session JSON and CSV record the reviewed clip ID and expression alongside the timing record when a custom clip is selected for Webots playback.

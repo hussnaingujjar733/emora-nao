@@ -332,3 +332,95 @@ def test_paired_leg_pose_requires_balance_telemetry_and_level_foot_targets(expre
     assert client.post(hello, json=ready, headers=headers).json() == {
         "id": queued.json()["id"], "gesture_id": "CUSTOM_POSE", "pose": program,
     }
+
+
+def complete_motion(client, headers, ticket):
+    report = f"/api/simulator/controller/jobs/{ticket['id']}"
+    assert client.post(report, json={"state": "started"}, headers=headers).status_code == 204
+    assert client.post(report, json={"state": "completed", "simulated_ms": 1600}, headers=headers).status_code == 204
+
+
+def test_expression_clips_require_completed_previews_and_only_override_live_c(expressive_controller, tmp_path):
+    client, headers, snapshot = expressive_controller
+    prefix = "/api/simulator"
+    next_job = prefix + "/controller/next"
+    review = prefix + "/expression-clips"
+    pose = {"duration_ms": 1600, "frames": [{"HeadYaw": 0.3}]}
+    client.post(next_job, json=snapshot, headers=headers)
+    preview_id = client.post(prefix + "/poses", json=pose).json()["id"]
+    request = {"preview_job_id": preview_id, "expression": "joy", "name": "Small nod"}
+    assert client.post(review, json=request).status_code == 409
+    ticket = client.post(next_job, json=snapshot, headers=headers).json()
+    assert client.post(prefix + f"/controller/jobs/{preview_id}", json={"state": "started"}).status_code == 403
+    complete_motion(client, headers, ticket)
+    assert client.post(review, json={**request, "pose": pose}).status_code == 422
+    assert client.post(review, json={**request, "expression": "neutral"}).status_code == 422
+    clips = {}
+    for expression in ("joy", "relief", "concern"):
+        approved = client.post(review, json={**request, "expression": expression, "name": expression.title()})
+        assert approved.status_code == 201
+        clips[expression] = approved.json()["id"]
+
+    with TestClient(create_app(tmp_path / "operator.sqlite3")) as restarted:
+        restarted.post(next_job, json=snapshot, headers=headers)
+        session_id = str(uuid4())
+        for data, clip, expected in (
+            ({"text": "I passed my exam!", "session_id": session_id}, "joy", "CUSTOM_POSE"),
+            ({"text": "Actually, I'm relieved!", "session_id": session_id}, "relief", "CUSTOM_POSE"),
+            ({"text": "I failed my exam."}, "concern", "CUSTOM_POSE"),
+            ({"text": "I passed my exam!"}, "relief", "JOY_01"),
+            ({"text": "I passed my exam!"}, "missing", "JOY_01"),
+            ({"text": "Great, I failed my exam again."}, "concern", "NEUTRAL_01"),
+            ({"text": "I passed my exam!", "condition": "A"}, "joy", "NEUTRAL_01"),
+            ({"text": "I passed my exam!", "condition": "B"}, "joy", "NEUTRAL_01"),
+            ({"text": "I passed my exam!", "scenario_id": "exam-repair-v1"}, "joy", "JOY_01"),
+        ):
+            turn = restarted.post("/api/interactions", json=data).json()
+            session = prefix + f"/sessions/{turn['session_id']}"
+            url = session + f"/interactions/{turn['interaction_id']}"
+            speech_run_id = str(uuid4())
+            clip_id = clips.get(clip, str(uuid4()))
+            queued = restarted.post(url, json={"expression_clip_id": clip_id, "speech_run_id": speech_run_id})
+            assert queued.status_code == 201
+            job_id = queued.json()["id"]
+            ticket = restarted.post(next_job, json=snapshot, headers=headers).json()
+            assert ticket["gesture_id"] == expected
+            if expected == "CUSTOM_POSE":
+                assert ticket["pose"] == pose
+            else:
+                assert "pose" not in ticket
+            complete_motion(restarted, headers, ticket)
+            progress = restarted.get(session + f"/jobs/{job_id}").json()
+            log_url = f"/api/sessions/{turn['session_id']}/research"
+            metric = restarted.get(log_url).json()["playback"][-1]
+            assert metric["speech_run_id"] == speech_run_id
+            if expected == "CUSTOM_POSE":
+                assert progress["expression_clip_name"] == clip.title()
+                assert metric["expression_clip_id"] == clip_id
+                assert metric["expression_clip_expression"] == clip
+                assert clip_id in restarted.get(log_url + "?format=csv").text
+            else:
+                assert "expression_clip_id" not in progress and "expression_clip_id" not in metric
+
+
+def test_reviewed_leg_motion_falls_back_if_support_changes_before_claim(expressive_controller):
+    client, headers, snapshot = expressive_controller
+    prefix = "/api/simulator"
+    next_job = prefix + "/controller/next"
+    snapshot["balance"] = {"roll": 0, "pitch": 0, "left_force": 20, "right_force": 20, "stable": True}
+    client.post(next_job, json=snapshot, headers=headers)
+    pose = {"duration_ms": 1600, "frames": [{"LegKneePitch": 0.2, "LegHipPitch": -0.1, "LegAnklePitch": -0.1}]}
+    preview_id = client.post(prefix + "/poses", json=pose).json()["id"]
+    ticket = client.post(next_job, json=snapshot, headers=headers).json()
+    complete_motion(client, headers, ticket)
+    clip = client.post(prefix + "/expression-clips",
+                       json={"preview_job_id": preview_id, "expression": "joy", "name": "Paired legs"}).json()
+    turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+    url = prefix + f"/sessions/{turn['session_id']}/interactions/{turn['interaction_id']}"
+    assert client.post(url, json={"expression_clip_id": clip["id"]}).status_code == 201
+    snapshot["balance"]["stable"] = False
+    ticket = client.post(next_job, json=snapshot, headers=headers).json()
+    assert ticket["gesture_id"] == "JOY_01" and "pose" not in ticket
+    complete_motion(client, headers, ticket)
+    metric = client.get(f"/api/sessions/{turn['session_id']}/research").json()["playback"][0]
+    assert "expression_clip_id" not in metric

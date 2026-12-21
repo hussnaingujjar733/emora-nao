@@ -240,3 +240,7 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .joint-marker-toggle { position:absolute; top:12px; right:12px; }
 .joint-marker-toggle[aria-pressed="true"] { border-color:#539b8c; color:var(--mint); }
 .pose-sliders label[data-selected="true"] { color:var(--mint); }
+
+.expression-clips { display:grid; gap:8px; min-width:0; margin:0; padding:10px; border:1px solid var(--line); border-radius:9px; }
+.expression-clips legend { padding:0 6px; color:var(--mint); font-size:12px; }
+.expression-clips p { margin:0; }

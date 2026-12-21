@@ -1,3 +1,5 @@
+import { clipExpressions, expressionLabels, reviewExpressionClip, saveExpressionAssignments,
+  type ClipExpression, type ExpressionAssignments } from './expressionClips';
 import { useEffect, useRef, useState } from 'react';
 import { useMicrophone } from './useMicrophone';
 import type { useWebotsMotion } from './VirtualNao';
@@ -102,11 +104,13 @@ function SpeakerCamera() {
   </div>;
 }
 
-export function MotionStudio({ simulation, connected, selection, onSelect }: {
+export function MotionStudio({ simulation, connected, selection, onSelect, assignments, onAssignmentsChange }: {
   simulation: ReturnType<typeof useWebotsMotion>;
   connected: boolean;
   selection: JointSelection;
   onSelect: (selection: JointSelection) => void;
+  assignments: ExpressionAssignments;
+  onAssignmentsChange: (assignments: ExpressionAssignments) => void;
 }) {
   const [axes, setAxes] = useState<PoseAxes>({});
   const [joints, setJoints] = useState<JointReading[]>([]);
@@ -122,6 +126,10 @@ export function MotionStudio({ simulation, connected, selection, onSelect }: {
   const [saved, setSaved] = useState(loadPoses);
   const [saveName, setSaveName] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
+  const [expression, setExpression] = useState<ClipExpression>('joy');
+  const [reviewed, setReviewed] = useState<{ id: string; signature: string }>();
+  const [assignmentPending, setAssignmentPending] = useState(false);
+  const [assignmentStatus, setAssignmentStatus] = useState('');
   const [command, setCommand] = useState('');
   const [pendingClip, setPendingClip] = useState<SavedPose>();
   const [autoRun, setAutoRun] = useState(false);
@@ -131,7 +139,7 @@ export function MotionStudio({ simulation, connected, selection, onSelect }: {
   const [result, setResult] = useState('');
   const [requestPending, setRequestPending] = useState(false);
   const acting = useRef(false);
-  const blocked = simulation.running || requestPending || !connected;
+  const blocked = simulation.running || requestPending || assignmentPending || !connected;
   const microphone = useMicrophone(({ text }) => {
     changeCommand(text);
     if (isConnected.current && text.trim() && (replayName(text) !== null || autoRunRef.current)) {
@@ -264,6 +272,51 @@ export function MotionStudio({ simulation, connected, selection, onSelect }: {
     setSaveStatus('');
   }
 
+  const program: PoseProgram = { duration_ms: duration, frames };
+  const signature = JSON.stringify(program);
+  const readyToAssign = Boolean(reviewed?.signature === signature && saved.some(clip =>
+    clip.name === saveName.trim() && JSON.stringify({ duration_ms: clip.duration_ms, frames: clip.frames }) === signature));
+
+  async function preview() {
+    setReviewed(undefined);
+    setAssignmentStatus('');
+    try {
+      const job = await simulation.pose(program);
+      if (job.state === 'completed') setReviewed({ id: job.id, signature });
+    } catch {
+      // The simulator panel shows playback errors.
+    }
+  }
+
+  async function assignClip() {
+    if (!reviewed || !readyToAssign || blocked) return;
+    setAssignmentPending(true);
+    setAssignmentStatus('');
+    try {
+      const clip = await reviewExpressionClip(reviewed.id, expression, saveName.trim());
+      const updated = { ...assignments, [expression]: clip };
+      saveExpressionAssignments(updated);
+      onAssignmentsChange(updated);
+      setAssignmentStatus(clip.name + ' assigned to ' + expressionLabels[expression] + '.');
+    } catch (failure) {
+      setAssignmentStatus(failure instanceof Error ? failure.message : 'Could not assign this clip.');
+    } finally {
+      setAssignmentPending(false);
+    }
+  }
+
+  function removeAssignment(expression: ClipExpression) {
+    const updated = { ...assignments };
+    delete updated[expression];
+    try {
+      saveExpressionAssignments(updated);
+      onAssignmentsChange(updated);
+      setAssignmentStatus(expressionLabels[expression] + ' clip removed.');
+    } catch {
+      setAssignmentStatus('The browser could not remove this assignment.');
+    }
+  }
+
   function changeCommand(value: string) {
     setCommand(value);
     setPendingClip(undefined);
@@ -381,7 +434,7 @@ export function MotionStudio({ simulation, connected, selection, onSelect }: {
         <label>Duration <input type="number" min={minimumDuration} max={5000} step={100} value={duration}
           aria-label="Duration in milliseconds" onChange={event => setDuration(Number(event.target.value))} /> ms</label>
         <button type="button" className="send" disabled={blocked || !validDuration || needsSupport}
-          onClick={() => void simulation.pose({ duration_ms: duration, frames }).catch(() => {})}>Preview in Webots</button>
+          onClick={() => void preview()}>Preview in Webots</button>
       </div>
       {needsSupport && <p>Leg previews require balance sensors and support under both feet.</p>}
       <form className="motion-save" onSubmit={event => { event.preventDefault(); save(); }}>
@@ -394,6 +447,24 @@ export function MotionStudio({ simulation, connected, selection, onSelect }: {
         </select>}
       </form>
       {saveStatus && <p role="status">{saveStatus}</p>}
+      <fieldset className="expression-clips">
+        <legend>Live Condition C clips</legend>
+        <p>Save a clip and complete its Webots preview before assigning it.</p>
+        <div className="motion-actions">
+          <label>Expression <select value={expression} disabled={assignmentPending}
+            onChange={event => setExpression(event.target.value as ClipExpression)}>
+            {clipExpressions.map(value => <option value={value} key={value}>{expressionLabels[value]}</option>)}
+          </select></label>
+          <button type="button" className="secondary" disabled={!readyToAssign || blocked}
+            onClick={() => void assignClip()}>Assign clip</button>
+        </div>
+        {clipExpressions.map(value => assignments[value] && <div key={value} className="motion-actions">
+          <span>{expressionLabels[value]} · <strong>{assignments[value].name}</strong></span>
+          <button type="button" className="secondary" disabled={assignmentPending}
+            onClick={() => removeAssignment(value)}>Remove {expressionLabels[value]} clip</button>
+        </div>)}
+        {assignmentStatus && <p role="status">{assignmentStatus}</p>}
+      </fieldset>
     </div> : <div className="voice-motion">
       <form onSubmit={event => { event.preventDefault(); void sendCommand(command); }}>
         <input aria-label="Motion command" maxLength={160} value={command} placeholder="Turn your head left"

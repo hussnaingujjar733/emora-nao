@@ -27,6 +27,21 @@ class EventStore:
                 )
             """)
 
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS expression_clips (
+                    id TEXT PRIMARY KEY, result TEXT NOT NULL
+                )
+            """)
+
+    def save_expression_clip(self, clip: dict) -> None:
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT INTO expression_clips VALUES (?, ?)", (clip["id"], json.dumps(clip)))
+
+    def expression_clip(self, clip_id: UUID) -> dict | None:
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT result FROM expression_clips WHERE id = ?", (str(clip_id),)).fetchone()
+        return json.loads(row[0]) if row else None
+
     def connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=5)
 
