@@ -138,7 +138,7 @@ def research_router(store: EventStore) -> APIRouter:
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
                    "mode", "outcome", "elapsed_ms", "speech_start_ms", "speech_end_ms", "speech_run_id",
                    "motion_profile", "queue_to_start_ms", "gesture_start_ms",
-                   "gesture_end_ms"]
+                   "gesture_end_ms", "expression_clip_id", "expression_clip_expression"]
         output = io.StringIO()
         writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()

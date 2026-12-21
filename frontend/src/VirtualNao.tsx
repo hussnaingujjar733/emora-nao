@@ -58,7 +58,8 @@ export function useWebotsMotion() {
 
   function motion(cue: WebotsCue): WebotsPlayback {
     return async (speechRun, report, stop) => {
-      const job = await run((signal, update) => playWebots(cue, speechRun, signal, update), report, stop);
+      const job = await run((signal, update) => playWebots(cue, speechRun, signal,
+        current => update({ ...current, interaction_id: cue.interaction_id })), report, stop);
       if (job.state !== 'completed') throw new Error('Webots playback was interrupted.');
     };
   }
@@ -121,7 +122,8 @@ export function VirtualNao({ turn, status, simulation, speechEnabled, synced, ma
     {running && !synced && <button className="secondary" type="button" onClick={simulation.stop}>Stop motion</button>}
     {status?.connected && turn && !supported && <p>No Webots clip for this gesture.</p>}
     <span role="status" aria-label="Webots playback">{error ||
-      (job ? job.state + (job.simulated_ms ? ' · ' + job.simulated_ms + ' ms simulated' : '') : '')}</span>
+      (job ? job.state + (job.expression_clip_name ? ' · ' + job.expression_clip_name : '')
+        + (job.simulated_ms ? ' · ' + job.simulated_ms + ' ms simulated' : '') : '')}</span>
     {showPreviews && availablePreviews.length > 0 && <fieldset className="gesture-preview"
       disabled={!status?.connected || running || synced || manualDisabled}>
       <legend>Preview NAO gestures</legend>

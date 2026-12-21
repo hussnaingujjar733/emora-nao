@@ -1,7 +1,8 @@
-import { MotionStudio } from './MotionStudio';
+import { loadExpressionAssignments } from './expressionClips';
+import { MotionStudio, type JointSelection } from './MotionStudio';
 import { WebotsCameraControls } from './WebotsCameraControls';
 import { WebotsView } from './WebotsView';
-import { useWebotsStatus } from './webots';
+import { useWebotsStatus, type WebotsCue } from './webots';
 import { SetupCheck } from './SetupCheck';
 import { VirtualNao, useWebotsMotion } from './VirtualNao';
 import { ResearchLab, loadHistory, rememberRun, saveHistory, type Condition, type Pilot } from './ResearchLab';
@@ -14,6 +15,9 @@ import './style.css';
 
 type Turn = {
   interaction_id: string;
+  condition: Condition;
+  scenario_id: string | null;
+  model_pilot: boolean;
   session_id: string;
   reply: string;
   provider: string;
@@ -57,6 +61,8 @@ function Studio() {
   const [avatar, setAvatar] = useState(false);
   const [robotFocus, setRobotFocus] = useState(false);
   const [motionStudio, setMotionStudio] = useState(false);
+  const [expressionAssignments, setExpressionAssignments] = useState(loadExpressionAssignments);
+  const [jointSelection, setJointSelection] = useState<JointSelection>({ name: 'HeadYaw', source: 'editor' });
   const liveView = simulator?.browser_view && !avatar;
   const simulatorMoving = Boolean(liveView && simulation.running);
   const showMotionStudio = Boolean(liveView && simulator?.motion_tools && motionStudio);
@@ -266,7 +272,7 @@ function Studio() {
         if (voiceSession.current === voiceTurn) playback.play(turn, true, voice, voiceTarget(turn));
       } else if (liveView) {
         playback.reset();
-        if (canMoveInWebots(turn)) simulation.play(turn);
+        if (canMoveInWebots(turn)) simulation.play(webotsCue(turn));
       } else playback.play(turn, false);
       if (!voiceTurn) {
         setText('');
@@ -282,8 +288,16 @@ function Studio() {
     }
   }
 
+  function webotsCue(turn: Turn): WebotsCue {
+    if (turn.condition !== 'C' || turn.scenario_id != null || turn.model_pilot || turn.interpretation.uncertain) return turn;
+    const expression = turn.robot_expression === 'joy' && turn.interpretation.emotion === 'relief'
+      ? 'relief' : turn.robot_expression;
+    if (expression !== 'joy' && expression !== 'concern' && expression !== 'relief') return turn;
+    return { ...turn, expression_clip_id: expressionAssignments[expression]?.id };
+  }
+
   function voiceTarget(turn: Turn): WebotsPlayback | 'none' | undefined {
-    if (liveView) return canMoveInWebots(turn) ? simulation.motion(turn) : 'none';
+    if (liveView) return canMoveInWebots(turn) ? simulation.motion(webotsCue(turn)) : 'none';
   }
 
   function playReply(webots?: WebotsPlayback) {
@@ -294,6 +308,8 @@ function Studio() {
 
   const previewGesture = liveView && simulation.job?.preview && simulation.job.gesture_id
     && simulator?.gesture_ids.includes(simulation.job.gesture_id) ? simulation.job.gesture_id : undefined;
+  const displayedClip = liveView && latest && simulation.job?.interaction_id === latest.interaction_id
+    ? simulation.job?.expression_clip_name : undefined;
   const displayedExpression = previewGesture?.split('_')[0]?.toLowerCase() ?? latest?.robot_expression ?? 'neutral';
   const metrics = latest?.metrics;
   const mode = modes[provider] ?? modes.deterministic_demo;
@@ -336,21 +352,25 @@ function Studio() {
                 target="_blank" rel="noreferrer">Launch live NAO in Codespaces</a>}
             </div>
           </div>
-          {simulator?.enabled && <VirtualNao turn={latest} status={simulator} simulation={simulation} synced={playback.webotsActive}
+          {simulator?.enabled && <VirtualNao turn={latest && webotsCue(latest)} status={simulator} simulation={simulation} synced={playback.webotsActive}
             speechEnabled={playback.supported && !playback.speaking && !pending && !microphone.busy && !handsFree}
             manualDisabled={handsFree || pending || microphone.busy || playback.speaking || setupCheck}
             showPreviews={Boolean(liveView && !pilot)}
             onSpeak={playReply} onStop={() => playback.cancel()} />}
           {liveView && simulator?.camera_controls && !pilot && <WebotsCameraControls />}
-          <div className="scene">{liveView ? <WebotsView /> : <>
+          <div className="scene">{liveView ? <WebotsView selectedJoint={jointSelection.name}
+            onSelectJoint={showMotionStudio ? name => setJointSelection({ name, source: 'viewport' }) : undefined} /> : <>
             <Robot motion={playback.motion} onAnimation={playback.animation}/><span className="orbit-tip">Drag to orbit · Scroll to zoom</span>
           </>}</div>
           <div className="robot-footer">
             <div><span>{previewGesture ? 'PREVIEW EXPRESSION' : 'ROBOT EXPRESSION'}</span><strong>{displayedExpression}</strong></div>
-            <div><span>APPROVED VISUAL GESTURE</span><code>{previewGesture ?? latest?.gesture.id ?? 'NEUTRAL_01'}</code></div>
+            <div><span>{displayedClip ? 'REVIEWED WEBOTS CLIP' : 'APPROVED VISUAL GESTURE'}</span>
+              <code>{displayedClip ?? previewGesture ?? latest?.gesture.id ?? 'NEUTRAL_01'}</code></div>
           </div>
         </section>
-        {showMotionStudio ? <MotionStudio simulation={simulation} connected={Boolean(simulator?.connected)} />
+        {showMotionStudio ? <MotionStudio simulation={simulation} connected={Boolean(simulator?.connected)}
+          selection={jointSelection} onSelect={setJointSelection}
+          assignments={expressionAssignments} onAssignmentsChange={setExpressionAssignments} />
           : <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
             <div className="audio-controls">

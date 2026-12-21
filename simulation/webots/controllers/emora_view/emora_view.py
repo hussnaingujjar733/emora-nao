@@ -32,6 +32,41 @@ def orbit_pose(yaw, pitch, zoom):
     return position, [*(part / norm for part in vector), 2 * math.atan2(norm, scalar)]
 
 
+def project_joint(point, camera_position, orientation, horizontal_fov, aspect):
+    relative = [value - origin for value, origin in zip(point, camera_position)]
+    forward, left, up = (sum(relative[index] * orientation[index * 3 + axis] for index in range(3))
+                         for axis in range(3))
+    if not forward > 0.05:
+        return None
+    scale = 2 * forward * math.tan(horizontal_fov / 2)
+    x, y = 0.5 - left / scale, 0.5 - up * aspect / scale
+    if 0 <= x <= 1 and 0 <= y <= 1:
+        return [round(x, 4), round(y, 4)]
+    return None
+
+
+def endpoint(joint):
+    if joint is None:
+        return None
+    field = joint.getField("endPoint") or joint.getBaseNodeField("endPoint")
+    return field.getSFNode() if field is not None else None
+
+
+def joint_nodes(nao):
+    if nao is None:
+        return {}
+    names = ["HeadYaw"]
+    names.extend(side + joint for side in ("L", "R")
+                 for joint in ("ShoulderPitch", "ElbowRoll", "HipPitch", "KneePitch", "AnklePitch"))
+    joints = {name: endpoint(nao.getFromProtoDef(name)) for name in names}
+    for side in ("L", "R"):
+        wrist_proto = joints[side + "ElbowRoll"]
+        if wrist_proto is not None:
+            name = side + "WristYaw"
+            joints[name] = endpoint(wrist_proto.getFromProtoDef(name))
+    return {name: node for name, node in joints.items() if node is not None}
+
+
 def main():
     directory = os.getenv("EMORA_SIMULATOR_VIEW_DIR")
     if not directory:
@@ -47,14 +82,40 @@ def main():
     interval = int(robot.getBasicTimeStep()) * 8
     camera = robot.getDevice("StudioView")
     camera.enable(interval)
+    nodes = joint_nodes(robot.getFromDef("STUDIO_NAO"))
+    horizontal_fov = camera.getFov()
+    aspect = camera.getWidth() / camera.getHeight()
     directory = Path(directory)
     settings = directory / "camera.json"
     pending = directory / "pending.jpg"
     latest = directory / "latest.jpg"
+    pending_joints = directory / "pending-joints.json"
+    latest_joints = directory / "latest-joints.json"
     applied = None
     (directory / "camera.ready").touch()
 
     while robot.step(interval) != -1:
+        # The camera image was generated during this step, before applying any new orbit request.
+        if camera.saveImage(str(pending), 68) == 0:
+            try:
+                camera_position = observer.getPosition()
+                orientation = observer.getOrientation()
+                points = {}
+                for name, node in nodes.items():
+                    point = project_joint(node.getPosition(), camera_position, orientation, horizontal_fov, aspect)
+                    if point is not None:
+                        points[name] = point
+                frame_id = str(pending.stat().st_mtime_ns)
+                try:
+                    pending_joints.write_text(json.dumps({"frame_id": frame_id, "points": points}), encoding="ascii")
+                    pending_joints.replace(latest_joints)
+                except OSError:
+                    # An optional overlay write must not interrupt the camera itself.
+                    pass
+                pending.replace(latest)
+            except OSError as error:
+                print(f"Webots viewport unavailable: {error}", flush=True)
+                return
         try:
             requested = settings.read_bytes()
         except FileNotFoundError:
@@ -65,12 +126,6 @@ def main():
             translation.setSFVec3f(position)
             rotation.setSFRotation(orientation)
             applied = requested
-        if camera.saveImage(str(pending), 68) == 0:
-            try:
-                pending.replace(latest)
-            except OSError as error:
-                print(f"Webots viewport unavailable: {error}", flush=True)
-                return
 
 
 if __name__ == "__main__":

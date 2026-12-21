@@ -28,3 +28,17 @@ In **Pose timeline**, choose **Left arm** and adjust **Elbow bend**, **Wrist tur
 1. Choose **Pose timeline → Legs** and increase **Knee bend**. Verify that both ankles and hips adjust with it. Adjust one linked slider and confirm the other compensates.
 2. Add an arm pose, save the clip as **Greeting** and reload the page. In **Voice commands**, record “play my greeting” and choose **Transcribe command**. If necessary, correct the transcript and select **Review clip**.
 3. Confirm that NAO remains at rest until **Confirm playback** is selected. Then watch the saved sequence, check for support under both feet and choose **Stop motion** during a second replay. Confirm Webots shows that the robot has settled.
+
+### Live joint overlay
+
+1. Open **Motion Studio** and click a wrist marker on the live Webots image. Check that the **Joint Inspector** reads that wrist and the corresponding wrist slider opens. Select a knee marker and check that the leg group opens.
+2. Orbit and zoom the camera, then preview an arm pose. Watch the markers follow the visible joints. Toggle **Joint markers** to hide and show them. Check that an out-of-view joint remains selectable through the joint inspector.
+
+
+### Reviewed emotion clips in live conversation
+
+1. In **Motion Studio**, save three visibly distinct clips. Complete **Preview in Webots** for each, then assign it to **Joy**, **Concern**, or **Relief**. Reload the page and check that all three assignments still appear.
+2. Open **Live interaction** and use **C · Adaptive**. Send “I passed my exam!”, “I'm worried,” and “Actually, I'm relieved!” in that order. Check that the selected Webots clip changes for each turn. The last response should acknowledge the emotional correction.
+3. Start a new session and record “I passed my exam!” with the Windows microphone. Review the transcript and send it. Use **Read reply** to check audible speech and when the Joy motion starts. Interrupt it with **Stop audio**, verify that Webots stops, then replay.
+4. Send “Great, I failed my exam again” and check that the studio asks for clarification and uses its standard gesture. Use **New session** to repeat the exam prompt in A and B and run a named scenario in Experiment Studio to check the fixed comparison.
+5. Check CSV and JSON for the same clip ID and expression on each custom Webots run. Choose **Remove Joy clip** in Motion Studio, then repeat the joyful turn in Condition C and verify the standard Joy gesture.

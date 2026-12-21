@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -10,12 +11,13 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .store import EventStore
 
 # These IDs have explicit Webots clips. Physical approval remains separate.
 MotionProfile = Literal["baseline-v1", "expressive-v2"]
+ClipExpression = Literal["joy", "concern", "relief"]
 BASELINE_GESTURES = frozenset({"NEUTRAL_01", "JOY_01", "CONCERN_01", "SURPRISE_01", "EXCITEMENT_01"})
 GESTURES_BY_PROFILE = {
     "baseline-v1": BASELINE_GESTURES,
@@ -66,6 +68,14 @@ EDITABLE_AXES = {
 class QueuePlayback(BaseModel):
     model_config = ConfigDict(extra="forbid")
     speech_run_id: UUID | None = None
+    expression_clip_id: UUID | None = None
+
+
+class ExpressionClipReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    preview_job_id: UUID
+    expression: ClipExpression
+    name: str = Field(min_length=1, max_length=48)
 
 
 class GesturePreview(BaseModel):
@@ -167,6 +177,7 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
                 "gesture_end_ms": simulated_ms if state == "completed" else None,
                 "speech_run_id": str(job["speech_run_id"]) if job["speech_run_id"] else None,
                 "queue_to_start_ms": job["queue_to_start_ms"], "motion_profile": job["motion_profile"],
+                **job["clip_metadata"],
             })
         job["state"] = state
         job["simulated_ms"] = simulated_ms
@@ -225,8 +236,15 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     @router.get("/frame.jpg")
     def frame():
         data, frame_id = read_frame()
-        return Response(data, media_type="image/jpeg",
-                        headers={"Cache-Control": "no-store", "X-Webots-Frame": frame_id})
+        headers = {"Cache-Control": "no-store", "X-Webots-Frame": frame_id}
+        try:
+            with (frame_dir / "latest-joints.json").open("rb") as source:
+                metadata = json.loads(source.read(4096))
+            if isinstance(metadata, dict) and metadata.get("frame_id") == frame_id:
+                headers["X-Webots-Joints"] = json.dumps(metadata["points"], separators=(",", ":"), allow_nan=False)
+        except (OSError, ValueError, KeyError):
+            pass
+        return Response(data, media_type="image/jpeg", headers=headers)
 
     @router.get("/camera", response_model=CameraUpdate)
     def camera_view():
@@ -264,17 +282,43 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             raise HTTPException(409, "The simulator is already running a gesture.")
 
     def enqueue(gesture_id: str, *, session_id: UUID | None = None, interaction_id: UUID | None = None,
-                speech_run_id: UUID | None = None, operator: bool = False, pose: PosePreview | None = None):
+                speech_run_id: UUID | None = None, operator: bool = False, pose: PosePreview | None = None,
+                clip: dict | None = None):
         nonlocal active
         active = uuid4()
         queued_at = time.monotonic()
+        metadata = {f"expression_clip_{key}": clip[key] for key in ("id", "name", "expression")} if clip else {}
         jobs[active] = {"id": active, "session_id": session_id, "interaction_id": interaction_id,
                         "gesture_id": gesture_id, "state": "queued", "simulated_ms": None,
                         "changed_at": queued_at, "queued_at": queued_at, "queue_to_start_ms": None,
-                        "speech_run_id": speech_run_id, "motion_profile": motion_profile, "operator": operator, "pose": pose}
+                        "speech_run_id": speech_run_id, "motion_profile": motion_profile, "operator": operator,
+                        "pose": pose, "clip_metadata": metadata, "baseline_gesture": gesture_id}
+        if clip:
+            jobs[active]["gesture_id"] = "CUSTOM_POSE"
         if len(jobs) > 64:
             jobs.popitem(last=False)
         return {"id": active, "state": "queued"}
+
+    def reviewed_pose(turn: dict, clip_id: UUID):
+        if (turn.get("condition") != "C" or turn.get("scenario_id") is not None or turn.get("model_pilot")
+                or turn["interpretation"]["uncertain"] or motion_profile != "expressive-v2"
+                or joint_snapshot is None):
+            return None, None
+        expression = turn["robot_expression"]
+        if expression == "joy" and turn["interpretation"]["emotion"] == "relief":
+            expression = "relief"
+        if expression not in {"joy", "concern", "relief"}:
+            return None, None
+        clip = store.expression_clip(clip_id)
+        if clip is None or clip["expression"] != expression:
+            return None, None
+        try:
+            pose = PosePreview.model_validate(clip["pose"])
+        except ValidationError:
+            return None, None
+        if pose.uses_legs() and not (joint_snapshot.balance and joint_snapshot.balance.stable):
+            return None, None
+        return clip, pose
 
     @router.post("/sessions/{session_id}/interactions/{interaction_id}", status_code=201)
     def queue(session_id: UUID, interaction_id: UUID, playback: QueuePlayback | None = None):
@@ -286,8 +330,10 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             gesture_id = turn["gesture"]["id"]
             if gesture_id not in GESTURES_BY_PROFILE[motion_profile] or turn["robot_event"]["status"] != "executed":
                 raise HTTPException(422, "This turn has no approved Webots clip.")
+            clip, pose = reviewed_pose(turn, playback.expression_clip_id) if playback and playback.expression_clip_id else (None, None)
             return enqueue(gesture_id, session_id=session_id, interaction_id=interaction_id,
-                           speech_run_id=playback.speech_run_id if playback else None)
+                           speech_run_id=playback.speech_run_id if playback else None,
+                           operator=clip is not None, pose=pose, clip=clip)
 
     @router.post("/previews", status_code=201)
     def preview(payload: GesturePreview):
@@ -317,6 +363,16 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
                     raise HTTPException(409, "Wait until the torso is upright and both feet have support.")
             return enqueue("CUSTOM_POSE", operator=True, pose=payload)
 
+    @router.post("/expression-clips", status_code=201)
+    def review_expression_clip(payload: ExpressionClipReview):
+        with lock:
+            job = scoped_job(payload.preview_job_id, None)
+            if job["gesture_id"] != "CUSTOM_POSE" or job["state"] != "completed" or job["pose"] is None:
+                raise HTTPException(409, "Complete a custom pose preview in Webots before assigning this clip.")
+            clip = {"id": str(uuid4()), "expression": payload.expression, "name": payload.name}
+            store.save_expression_clip({**clip, "pose": job["pose"].model_dump()})
+            return clip
+
     @router.post("/commands", status_code=201)
     def command(payload: MotionCommand):
         phrase = " ".join(payload.text.casefold().strip().rstrip(".!?").split()).removeprefix("please ")
@@ -339,7 +395,8 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
     def job_progress(job_id: UUID, session_id: UUID | None):
         with lock:
             job = scoped_job(job_id, session_id)
-            return {key: job[key] for key in ("id", "state", "gesture_id", "simulated_ms", "motion_profile")}
+            return {**{key: job[key] for key in ("id", "state", "gesture_id", "simulated_ms", "motion_profile")},
+                    **job["clip_metadata"]}
 
     @router.get("/sessions/{session_id}/jobs/{job_id}")
     def progress(session_id: UUID, job_id: UUID):
@@ -379,6 +436,11 @@ def simulator_router(store: EventStore, token: str | None, frame_dir: Path | Non
             if active is None or jobs[active]["state"] != "queued":
                 return None
             job = jobs[active]
+            if job["clip_metadata"]:
+                pose_supported = motion_profile == "expressive-v2" and snapshot is not None and (
+                    not job["pose"].uses_legs() or (snapshot.balance is not None and snapshot.balance.stable))
+                if not pose_supported:
+                    job.update(gesture_id=job["baseline_gesture"], operator=False, pose=None, clip_metadata={})
             supported = (motion_profile == "expressive-v2" and snapshot is not None) if job["operator"] else (
                 job["gesture_id"] in GESTURES_BY_PROFILE[motion_profile])
             if not supported:

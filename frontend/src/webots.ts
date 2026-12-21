@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export type WebotsCue = { session_id: string; interaction_id: string; gesture: { id: string } };
+export type WebotsCue = { session_id: string; interaction_id: string; gesture: { id: string }; expression_clip_id?: string };
 export type WebotsStatus = { enabled: boolean; connected: boolean; gesture_ids: string[]; browser_view?: boolean; camera_controls?: boolean; motion_tools?: boolean; motion_profile?: string };
 export type WebotsJob = {
   id: string;
@@ -9,6 +9,8 @@ export type WebotsJob = {
   gesture_id?: string;
   motion_profile?: string;
   preview?: boolean;
+  expression_clip_name?: string;
+  interaction_id?: string;
 };
 
 export type JointReading = { name: string; position: number | null; target: number | null; minimum: number; maximum: number };
@@ -50,7 +52,8 @@ export function playWebots(
 ) {
   const base = '/api/simulator/sessions/' + cue.session_id;
   return runWebotsJob(base + '/interactions/' + cue.interaction_id, base + '/jobs/',
-    { speech_run_id: speechRun }, signal, update);
+    { speech_run_id: speechRun, ...(cue.expression_clip_id ? { expression_clip_id: cue.expression_clip_id } : {}) },
+    signal, update);
 }
 
 export function previewWebots(gestureId: string, signal: AbortSignal, update: (job: WebotsJob) => void) {
