@@ -179,3 +179,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The backend suite passed 84 tests. It checks preview completion, immutable clip versions after application restart, expression matching, uncertain turns, A/B and named-scenario isolation, and the fallback if foot support changes between queueing and execution. The production frontend build and all 27 Chromium tests passed. The new browser test checks reload, removal, A/B behaviour, and custom playback on an instrumented speech start.
 - Native Webots R2025a and Chromium completed distinct reviewed clips in three typed Condition C turns with local Qwen3 enabled. Across the two runs, the clips completed in 1,600–1,632 simulated ms. The explicit correction to Relief used the local adaptation policy. Chromium also recorded the prerecorded exam fixture through MediaRecorder. The offline recognizer returned “i passed my exam,” and that turn selected the same Joy clip as the typed version. CSV and JSON contained the matching clip ID. Paid APIs were disabled.
 - Windows microphone capture, audible output, perceived speech-to-motion timing and physical NAO remain outside this verification.
+
+## Indirect surprise and excitement
+
+- The backend suite passed 102 tests. The new cases cover indirect surprise and anticipation, quoted and third-person reports, negation, mixed feelings, explicit correction and A/B/C gesture policies. A conflicting structured model reply cannot override a supported local idiom.
+- The production frontend build and all 27 Chromium tests passed. The pinned Qwen3 profile matched 11 of 13 separate synthetic development examples. It kept the third-person anticipation report neutral and clarified the two ambiguous examples.
+- The paired full benchmark uses the unchanged 40-case profile, with the comparison and per-case evidence in the change's pull request. Speech events are instrumented. Paid APIs were disabled.

@@ -107,3 +107,36 @@ def test_local_policy_keeps_self_reported_affect_and_avoids_first_person_echo(tm
         assert joy["provider"] == "local_model_policy_override"
         assert joy["reply"].startswith("That's wonderful news!")
         assert joy["gesture"]["id"] == "JOY_01"
+
+
+def test_local_model_retains_supported_indirect_affect_and_infers_other_clear_cues(tmp_path):
+    responses = iter([
+        completion(emotion="neutral"),
+        completion(uncertain=True),
+        completion(emotion="surprise"),
+        completion(emotion="excitement"),
+        completion(emotion="neutral"),
+    ])
+    prompts = []
+
+    def respond(request):
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": ALIAS}]})
+        prompts.append(json.loads(request.content)["messages"][0]["content"])
+        return next(responses)
+
+    adapter = LocalModelProvider(httpx.AsyncClient(base_url="http://127.0.0.1:19091/v1/",
+                                                   transport=httpx.MockTransport(respond)), ALIAS)
+    with TestClient(create_app(tmp_path / "indirect.sqlite3", model_provider=adapter)) as client:
+        for text, gesture, provider, condition in (
+            ("I never saw it coming. They named me the winner.", "SURPRISE_01", "local_model_policy_override", "C"),
+            ("I can hardly wait to open the box.", "EXCITEMENT_01", "local_model_policy_override", "C"),
+            ("I was expecting a bill in the envelope, and there were concert tickets in it!", "SURPRISE_01", "local_model", "C"),
+            ("She said she was looking forward to the workshop.", "NEUTRAL_01", "local_model_policy_override", "C"),
+            ("I can hardly wait to open the box.", "NEUTRAL_01", "local_model", "B"),
+        ):
+            turn = client.post("/api/interactions", json={"text": text, "condition": condition}).json()
+            assert turn["gesture"]["id"] == gesture
+            assert turn["provider"] == provider
+            assert not turn["interpretation"]["uncertain"]
+    assert ["Eager anticipation" in prompt for prompt in prompts] == [False, False, True, True, False]

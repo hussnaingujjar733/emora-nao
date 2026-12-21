@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .affect import Emotion, Expression, Interpretation, expression_for, interpret, states_emotion
+from .affect import Emotion, Expression, Interpretation, expression_for, interpret, reports_third_person, supports_emotion
 from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider, repeats_user_statement
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
@@ -225,8 +225,12 @@ def create_app(
                     elif interpretation.uncertain or interpretation.correction:
                         # Conservative local rules take precedence over a conflicting model opinion.
                         provider += "_policy_override"
-                    elif (generated.uncertain or generated.emotion != interpretation.emotion) and states_emotion(
+                    elif (generated.uncertain or generated.emotion != interpretation.emotion) and supports_emotion(
                             payload.text, interpretation.emotion):
+                        provider += "_policy_override"
+                    elif (interpretation.emotion == Emotion.NEUTRAL
+                          and generated.emotion in {Emotion.SURPRISE, Emotion.EXCITEMENT}
+                          and reports_third_person(payload.text)):
                         provider += "_policy_override"
                     elif generated.uncertain:
                         question = "How are you feeling about what happened?"
