@@ -207,3 +207,8 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .motion-actions button, .voice-motion .send { min-height:36px; }
 .speaker-camera { display:grid; justify-items:start; gap:9px; }
 .speaker-camera video { display:block; width:min(100%,290px); max-height:190px; background:#101a26; border:1px solid var(--line); border-radius:9px; }
+
+
+.pose-groups { display:flex; flex-wrap:wrap; gap:7px; }
+.pose-groups button { min-height:32px; }
+.pose-groups button[aria-pressed="true"] { border-color:#539b8c; color:var(--mint); background:#1b3a3b; }

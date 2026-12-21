@@ -122,16 +122,39 @@ EDITABLE_AXES = {
     "RShoulderPitch": (-0.55, 0.15),
     "LShoulderRoll": (-0.12, 0.18),
     "RShoulderRoll": (-0.18, 0.12),
+    "LElbowYaw": (-0.55, 0.55),
+    "RElbowYaw": (-0.55, 0.55),
+    "LElbowRoll": (-0.70, 0.0),
+    "RElbowRoll": (0.0, 0.70),
+    "LWristYaw": (-0.65, 0.65),
+    "RWristYaw": (-0.65, 0.65),
+    "LHandGrip": (0.0, 0.45),
+    "RHandGrip": (0.0, 0.45),
+}
+
+
+HAND_GRIPS = {
+    side + "HandGrip": tuple(f"{side}Phalanx{number}" for number in range(1, 9))
+    for side in ("L", "R")
+}
+POSE_REST = {
+    **EXPRESSIVE_REST,
+    **{side + joint: 0.0 for side in ("L", "R") for joint in ("ElbowYaw", "ElbowRoll", "WristYaw")},
+    **{joint: 0.0 for fingers in HAND_GRIPS.values() for joint in fingers},
 }
 
 
 def manual_clip(duration, frames):
     if not 1 <= len(frames) <= 4 or not max(1400, 500 * (len(frames) + 1)) <= duration <= 5000:
         raise ValueError("Invalid pose duration or keyframe count.")
-    for frame in frames:
+    poses = []
+    for index, frame in enumerate(frames, 1):
+        offsets = {}
         for name, angle in frame.items():
             bounds = EDITABLE_AXES.get(name)
             if bounds is None or not math.isfinite(angle) or not bounds[0] <= angle <= bounds[1]:
                 raise ValueError("Unsupported joint or angle.")
-    return motion_clip(duration, *((index / (len(frames) + 1), frame)
-                                   for index, frame in enumerate(frames, 1)))
+            for joint in HAND_GRIPS.get(name, (name,)):
+                offsets[joint] = angle
+        poses.append((index / (len(frames) + 1), offsets))
+    return motion_clip(duration, *poses)

@@ -18,3 +18,7 @@ Repeat on available Chrome, Firefox and Safari devices. The browser reports life
 2. Open **Voice commands**, record “raise your right hand,” stop to transcribe, correct the text if needed, and choose **Move NAO**. Repeat with a head turn and a knee bend and confirm the requested side. Try “don't turn your head left” and confirm that no clip runs.
 3. Start another motion and choose **Stop motion** after it begins. Watch NAO return to rest and confirm the controller reports the stop. Execute a new command to check recovery.
 4. Choose **Show my camera**, test the browser permission prompt and turn the camera off. Return to **Live interaction**, enable **Review spoken turns**, start hands-free and confirm that an edited transcript is the one sent to the dialogue.
+
+### Arm and hand animation
+
+In **Pose timeline**, choose **Left arm** and adjust **Elbow bend**, **Wrist turn** and **Hand grip**. Add a second pose and mirror it to the right arm. Save and reload the clip, then preview it. Confirm the selected side moves in each keyframe, the fingers curl and release, and NAO returns to rest after the final pose.

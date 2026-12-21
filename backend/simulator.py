@@ -44,6 +44,14 @@ EDITABLE_AXES = {
     "RShoulderPitch": (-0.55, 0.15),
     "LShoulderRoll": (-0.12, 0.18),
     "RShoulderRoll": (-0.18, 0.12),
+    "LElbowYaw": (-0.55, 0.55),
+    "RElbowYaw": (-0.55, 0.55),
+    "LElbowRoll": (-0.70, 0.0),
+    "RElbowRoll": (0.0, 0.70),
+    "LWristYaw": (-0.65, 0.65),
+    "RWristYaw": (-0.65, 0.65),
+    "LHandGrip": (0.0, 0.45),
+    "RHandGrip": (0.0, 0.45),
 }
 
 

@@ -69,3 +69,7 @@ The installer now obtains a fresh Docker Hub token for each pinned Qwen asset an
 The Webots view retains its last decoded image during a frame outage and shows when it is reconnecting. The controller checks for cancellation during a clip and reports its settled outcome. Restricted local tests observed gesture start within 111–121 ms of instrumented speech start across five loops. Perceived synchronization and Windows performance still require the device checklist.
 
 Motion Studio shows the simulator's reported joints, edits and saves head and shoulder keyframes, and previews fixed head, hand and knee commands from text or an editable voice transcript. The optional webcam is a local preview. Hands-free conversation can pause for transcript review. A local Faster-Whisper snapshot is optional, with PocketSphinx available as fallback.
+
+## Arm and hand pose editing
+
+Motion Studio has left and right arm groups with elbow rotation, elbow bend, wrist yaw and a grouped finger grip. A single keyframe can contain both arms and the head. Mirroring accounts for axis direction and leaves grip intensity intact. The saved clip format retains clips authored before this change. Webots validates operator previews against its joint limits before execution.

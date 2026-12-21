@@ -8,6 +8,22 @@ const savedKey = 'emora-motion-studio-v1';
 const radiansToDegrees = 180 / Math.PI;
 const commandExamples = ['Turn your head left', 'Raise your right hand', 'Bend your left knee a little'];
 
+const jointGroups = [
+  { prefix: 'Head', label: 'Head' },
+  { prefix: 'L', label: 'Left arm' },
+  { prefix: 'R', label: 'Right arm' },
+] as const;
+
+const armLabels: Record<string, string> = {
+  ShoulderPitch: 'Shoulder pitch',
+  ShoulderRoll: 'Shoulder roll',
+  ElbowYaw: 'Elbow rotation',
+  ElbowRoll: 'Elbow bend',
+  WristYaw: 'Wrist turn',
+  HandGrip: 'Hand grip',
+};
+
+
 function degrees(angle: number | null) {
   return angle === null ? '—' : (angle * radiansToDegrees).toFixed(1) + '°';
 }
@@ -67,6 +83,7 @@ export function MotionStudio({ simulation, connected }: {
   const [axes, setAxes] = useState<PoseAxes>({});
   const [joints, setJoints] = useState<JointReading[]>([]);
   const [name, setName] = useState('HeadYaw');
+  const [jointGroup, setJointGroup] = useState<typeof jointGroups[number]['prefix']>('Head');
   const [readingsReady, setReadingsReady] = useState(false);
   const [tool, setTool] = useState<'pose' | 'voice'>('pose');
   const [frames, setFrames] = useState<PoseProgram['frames']>([{}]);
@@ -146,7 +163,7 @@ export function MotionStudio({ simulation, connected }: {
     const pose: PoseProgram['frames'][number] = {};
     for (const [axis, angle] of Object.entries(source)) {
       const opposite = axis.startsWith('L') ? 'R' + axis.slice(1) : axis.startsWith('R') ? 'L' + axis.slice(1) : axis;
-      pose[opposite] = axis.endsWith('Roll') || axis === 'HeadYaw' ? -angle : angle;
+      pose[opposite] = axis.endsWith('Roll') || axis.endsWith('Yaw') ? -angle : angle;
     }
     replaceFrame(pose);
   }
@@ -211,7 +228,12 @@ export function MotionStudio({ simulation, connected }: {
     </div>
     <div className="joint-inspector">
       <label htmlFor="inspect-joint">Inspect a joint</label>
-      <select id="inspect-joint" value={name} onChange={event => setName(event.target.value)}>
+      <select id="inspect-joint" value={name} onChange={event => {
+        const joint = event.target.value;
+        setName(joint);
+        const group = jointGroups.find(item => joint.startsWith(item.prefix));
+        if (group && joint in axes) setJointGroup(group.prefix);
+      }}>
         {!selected && <option value={name}>{name}</option>}
         {joints.map(joint => <option key={joint.name} value={joint.name}>{joint.name}</option>)}
       </select>
@@ -238,13 +260,22 @@ export function MotionStudio({ simulation, connected }: {
         <button type="button" className="secondary" onClick={() => replaceFrame({})}>Reset pose</button>
         {frames.length > 1 && <button type="button" className="secondary" onClick={removeFrame}>Remove pose</button>}
       </div>
+      <div className="pose-groups" role="group" aria-label="Pose joint group">
+        {jointGroups.map(({ prefix, label }) => <button key={prefix} className="secondary" type="button"
+          aria-pressed={jointGroup === prefix} onClick={() => setJointGroup(prefix)}>{label}</button>)}
+      </div>
       <div className="pose-sliders">
-        {Object.entries(axes).map(([axis, [min, max]]) => <label key={axis}>
-          <span>{axis}</span>
-          <input type="range" min={min} max={max} step="0.01" value={frames[index][axis] ?? 0}
-            aria-label={axis + ' offset'} onChange={event => adjust(axis, event.currentTarget.valueAsNumber)} />
-          <output>{degrees(frames[index][axis] ?? 0)}</output>
-        </label>)}
+        {Object.entries(axes).filter(([axis]) => axis.startsWith(jointGroup)).map(([axis, [min, max]]) => {
+          const value = frames[index][axis] ?? 0;
+          const grip = axis.endsWith('HandGrip');
+          return <label key={axis}>
+            <span>{armLabels[axis.slice(1)] ?? axis}</span>
+            <input type="range" min={min} max={max} step="0.01" value={value}
+              aria-label={axis + ' offset'} onFocus={() => { if (!grip) setName(axis); }}
+              onChange={event => adjust(axis, event.currentTarget.valueAsNumber)} />
+            <output>{grip ? Math.round(100 * value / max) + '%' : degrees(value)}</output>
+          </label>;
+        })}
       </div>
       <div className="motion-actions">
         <label>Duration <input type="number" min={minimumDuration} max={5000} step={100} value={duration}

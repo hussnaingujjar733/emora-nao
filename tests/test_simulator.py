@@ -253,10 +253,17 @@ def test_pose_editor_validates_every_axis_and_the_keyframe_timing(expressive_con
     for payload in (
         {"duration_ms": 1600, "frames": [{"RKneePitch": 0.10}]},
         {"duration_ms": 1600, "frames": [{"HeadYaw": 3.14}]},
+        {"duration_ms": 1600, "frames": [{"LElbowRoll": 0.10}]},
+        {"duration_ms": 1600, "frames": [{"RWristYaw": -0.66}]},
+        {"duration_ms": 1600, "frames": [{"RHandGrip": 0.46}]},
+        {"duration_ms": 1600, "frames": [{"LPhalanx1": 0.10}]},
         {"duration_ms": 1400, "frames": [{"HeadYaw": 0.1}, {"HeadYaw": -0.1}]},
     ):
         assert client.post(poses, json=payload).status_code == 422
-    program = {"duration_ms": 1600, "frames": [{"HeadYaw": 0.1}, {"HeadYaw": -0.1}]}
+    program = {"duration_ms": 1600, "frames": [
+        {"HeadYaw": 0.1, "LElbowYaw": -0.25, "LElbowRoll": -0.5, "LWristYaw": 0.3, "LHandGrip": 0.45},
+        {"HeadYaw": -0.1, "RElbowYaw": 0.25, "RElbowRoll": 0.5, "RWristYaw": -0.3, "RHandGrip": 0.45},
+    ]}
     queued = client.post(poses, json=program)
     assert queued.status_code == 201
     assert client.post(hello, json=snapshot, headers=headers).json() == {

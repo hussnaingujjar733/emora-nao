@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 
 from controller import Motor, Robot
 
-from gesture_library import MOTION_PROFILES, OPERATOR_CLIPS, OPERATOR_REST, manual_clip
+from gesture_library import MOTION_PROFILES, OPERATOR_CLIPS, OPERATOR_REST, POSE_REST, manual_clip
 
 POLL_SECONDS = 0.10
 
@@ -84,6 +84,18 @@ def run_clip(robot, step, motors, sensors, rest, clip, can_continue):
     return "error", 0
 
 
+def within_device_limits(motors, rest, clip):
+    for name, angle in rest.items():
+        minimum = motors[name].getMinPosition()
+        maximum = motors[name].getMaxPosition()
+        if minimum == maximum == 0:
+            continue  # Webots uses two zero limits for an unlimited motor.
+        for _, offsets in clip.frames:
+            if not minimum - 1e-6 <= angle + offsets.get(name, 0) <= maximum + 1e-6:
+                return False
+    return True
+
+
 def main():
     token = os.environ.get("EMORA_SIMULATOR_TOKEN")
     if not token:
@@ -132,10 +144,13 @@ def main():
                 try:
                     pose = job["pose"]
                     clip = manual_clip(pose["duration_ms"], pose["frames"])
-                    active_rest = {name: rest[name] for name in clip.excursions()}
+                    active_rest = {name: POSE_REST[name] for name in clip.excursions()}
                 except (KeyError, TypeError, ValueError):
                     clip = None
             if clip is None or any(name not in sensors for name in active_rest):
+                send(route, {"state": "error"})
+                continue
+            if gesture_id == "CUSTOM_POSE" and not within_device_limits(motors, active_rest, clip):
                 send(route, {"state": "error"})
                 continue
 

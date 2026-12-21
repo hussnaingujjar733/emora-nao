@@ -358,7 +358,7 @@ test('changes the live Webots camera and restores its default view', async ({ pa
   await expect(controls).toHaveCount(0);
 });
 
-test('edits and recalls a pose, then stops an acknowledged live voice command', async ({ page }) => {
+test('saves and mirrors a mixed arm and hand timeline, then stops an acknowledged voice command', async ({ page }) => {
   const headers = { 'X-Emora-Simulator-Token': 'playwright-only', 'X-Emora-Motion-Profile': 'expressive-v2' };
   const simulator = '/api/simulator';
   const next = simulator + '/controller/next';
@@ -376,28 +376,42 @@ test('edits and recalls a pose, then stops an acknowledged live voice command', 
   await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
   const studio = page.getByRole('region', { name: 'Motion Studio' });
   await expect(studio.getByText('1 actuators online')).toBeVisible();
-  const offset = studio.getByRole('slider', { name: 'HeadYaw offset' });
+  const group = studio.getByRole('group', { name: 'Pose joint group' });
+  const slider = (axis: string) => studio.getByRole('slider', { name: axis + ' offset' });
+  const offset = slider('HeadYaw');
   await offset.press('ArrowRight');
+  await group.getByRole('button', { name: 'Left arm' }).click();
+  await slider('LElbowYaw').press('End');
+  await slider('LElbowRoll').press('Home');
+  await slider('LWristYaw').press('End');
+  await slider('LHandGrip').press('End');
   await studio.getByRole('button', { name: 'Add pose' }).click();
-  await offset.press('ArrowRight');
-  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Two head poses');
+  await studio.getByRole('button', { name: 'Mirror pose' }).click();
+  await group.getByRole('button', { name: 'Right arm' }).click();
+  await expect(slider('RElbowRoll')).toHaveValue('0.7');
+  await expect(slider('RWristYaw')).toHaveValue('-0.65');
+  await expect(slider('RHandGrip')).toHaveValue('0.45');
+  await studio.getByRole('textbox', { name: 'Clip name' }).fill('Mirrored arm poses');
   await studio.getByRole('button', { name: 'Save clip' }).click();
   await expect(studio.getByText('Saved in this browser.')).toBeVisible();
 
   await page.reload();
   await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
-  await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Two head poses');
+  await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Mirrored arm poses');
   await expect(offset).toHaveValue('0.01');
   await studio.getByRole('button', { name: 'Pose 2' }).click();
-  await expect(offset).toHaveValue('0.02');
-  await studio.getByRole('button', { name: 'Mirror pose' }).click();
-  await expect(offset).toHaveValue('-0.02');
-  await studio.getByRole('button', { name: 'Mirror pose' }).click();
+  await expect(offset).toHaveValue('-0.01');
+  await group.getByRole('button', { name: 'Right arm' }).click();
+  await expect(slider('RElbowYaw')).toHaveValue('-0.55');
+  await expect(slider('RHandGrip')).toHaveValue('0.45');
   const poseResponse = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/poses');
   await studio.getByRole('button', { name: 'Preview in Webots' }).click();
   expect((await poseResponse).status()).toBe(201);
   const pose = await (await page.request.post(next, { headers, data: reading })).json();
-  expect(pose).toMatchObject({ gesture_id: 'CUSTOM_POSE', pose: { frames: [{ HeadYaw: 0.01 }, { HeadYaw: 0.02 }] } });
+  expect(pose).toMatchObject({ gesture_id: 'CUSTOM_POSE', pose: { frames: [
+    { HeadYaw: 0.01, LElbowYaw: 0.55, LElbowRoll: -0.7, LWristYaw: 0.65, LHandGrip: 0.45 },
+    { HeadYaw: -0.01, RElbowYaw: -0.55, RElbowRoll: 0.7, RWristYaw: -0.65, RHandGrip: 0.45 },
+  ] } });
   const poseReport = simulator + '/controller/jobs/' + pose.id;
   await page.request.post(poseReport, { headers, data: { state: 'started' } });
   await page.request.post(poseReport, { headers, data: { state: 'completed', simulated_ms: 1632 } });
