@@ -1,0 +1,17 @@
+{
+  "duration_ms": 4000,
+  "video_sha256": "397fe924d704bf83d72c1339c62b41424f790834cfe25f812785c316f68facf4",
+  "speech_sha256": "c36e705e830cf42261663583db44c1242e07ec1e3833600c065612efd16f70bc",
+  "versions": [
+    {
+      "id": "a",
+      "speech_offset_ms": 450,
+      "sha256": "56035dd9115274ea124e2eb1506af92dc467148568412a5d37491667e8566209"
+    },
+    {
+      "id": "b",
+      "speech_offset_ms": 1050,
+      "sha256": "5b1b70fe61a6f0937e9d473ecfa1110e969004fc269447e79ccbfc9b441dbad9"
+    }
+  ]
+}

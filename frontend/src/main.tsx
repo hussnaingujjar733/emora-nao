@@ -1,3 +1,4 @@
+import { EmotionTrial, EvaluationResearch } from './EmotionEvaluation';
 import { loadExpressionAssignments } from './expressionClips';
 import { MotionStudio, type JointSelection } from './MotionStudio';
 import { WebotsCameraControls } from './WebotsCameraControls';
@@ -333,7 +334,8 @@ function Studio() {
         {liveView && simulator?.motion_tools && <button type="button" aria-pressed={showMotionStudio}
           disabled={handsFree || pending || microphone.busy || simulation.running || playback.webotsActive || Boolean(pilot) || setupCheck}
           onClick={() => { setMotionStudio(!motionStudio); setRobotFocus(false); }}>Motion Studio</button>}
-        <a href="#experiments">Experiment Studio</a><a href="#telemetry">Session metrics</a>
+        <a href="#experiments">Experiment Studio</a><a href="/?evaluate=research">Emotion Evaluation</a>
+        <a href="#telemetry">Session metrics</a>
       </nav>
       <div className={robotFocus ? "workspace workspace--robot-focus" : "workspace"} id="interaction">
         <section className="panel robot" aria-labelledby="robot-heading">
@@ -459,4 +461,7 @@ function Studio() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<Studio />);
+const evaluation = new URLSearchParams(location.search).get('evaluate');
+createRoot(document.getElementById('root')!).render(
+  evaluation === 'research' ? <EvaluationResearch /> : evaluation ? <EmotionTrial id={evaluation} /> : <Studio />,
+);

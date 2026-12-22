@@ -122,6 +122,10 @@ Use **Run all conditions** for a text-only reference comparison. It sends the sa
 
 Completed run IDs are kept in this browser (up to 25 per scenario and condition). The selected runs can be compared side-by-side, with a CSV summary or detailed JSON containing turn and playback timings. The server stores pseudonymous events in SQLite. Clearing browser storage removes the on-screen history index. These rehearsals always use the local demo dialogue and are intended for workflow testing.
 
+## Emotion Evaluation Studio
+
+Choose **Emotion Evaluation** in the Studio navigation. Play frozen native Webots clips in two-stage blind trials and review fixed versus confusion-aware alternate gestures in the researcher view. The built-in pack is a rehearsal with illustrative mappings. It runs from recorded clips when a live simulator is unavailable. See the [gesture repair workflow](thesis/GESTURE_REPAIR_STUDY.md) for reproduction, exports, approved study configuration and the separate audio timing preview.
+
 ## Simulated NAO
 
 The [Webots guide](simulation/README.md) contains the local launcher and a B/C acceptance checklist for the virtual NAO V5. Webots results are included in the exported session timeline.

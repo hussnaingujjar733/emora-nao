@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .affect import Emotion, Expression, Interpretation, expression_for, interpret, reports_third_person, supports_emotion
 from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider, repeats_user_statement
+from .evaluation import evaluation_router
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
 from .local_model import LocalModelProvider
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
@@ -123,6 +124,7 @@ def create_app(
     histories: OrderedDict[UUID, list[dict[str, str]]] = OrderedDict()
     store = EventStore(db_path or Path(os.getenv("EMORA_DB", "data/emora.sqlite3")))
     app.include_router(research_router(store))
+    app.include_router(evaluation_router(store))
     view_dir = os.getenv("EMORA_SIMULATOR_VIEW_DIR")
     app.include_router(simulator_router(store, os.getenv("EMORA_SIMULATOR_TOKEN"),
                                       Path(view_dir) if view_dir else None))
