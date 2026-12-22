@@ -185,3 +185,10 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The backend suite passed 102 tests. The new cases cover indirect surprise and anticipation, quoted and third-person reports, negation, mixed feelings, explicit correction and A/B/C gesture policies. A conflicting structured model reply cannot override a supported local idiom.
 - The production frontend build and all 27 Chromium tests passed. The pinned Qwen3 profile matched 11 of 13 separate synthetic development examples. It kept the third-person anticipation report neutral and clarified the two ambiguous examples.
 - The paired full benchmark uses the unchanged 40-case profile, with the comparison and per-case evidence in the change's pull request. Speech events are instrumented. Paid APIs were disabled.
+
+## Emotion Evaluation Studio
+
+- Native Webots R2025a completed the approved Joy and Concern previews from the front and three-quarter views. The 16 versioned rehearsal assets are four-second silent WebM files at 640 × 384. The variants use offline video timing edits of approved recordings.
+- The researcher timing pair contained the same 48 decoded video frames in each version. The detected audio waveform onset differed by 600 ms. This verifies the encoded offset. User-device audible playback and perceived synchronization remain unverified.
+- Backend verification covered balanced arms, separate camera strata, different responses to named misreadings, persisted reload, duplicate rejection, playback failures, secure study access and the frozen pack checksum. Chromium exercised the complete eight-trial workflow with actual video playback, a reload between guesses, the timing preview and CSV download. The production Studio passed a 390 px layout smoke test using synthetic responses.
+- No participant data was collected. The default demo provider remained deterministic, and paid API requests were disabled.

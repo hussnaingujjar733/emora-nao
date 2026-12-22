@@ -33,6 +33,13 @@ class EventStore:
                 )
             """)
 
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS evaluation_runs (
+                    run_id TEXT PRIMARY KEY, mode TEXT NOT NULL, manifest TEXT NOT NULL, result TEXT NOT NULL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS evaluation_manifest ON evaluation_runs(mode, manifest)")
+
     def save_expression_clip(self, clip: dict) -> None:
         with closing(self.connect()) as db, db:
             db.execute("INSERT INTO expression_clips VALUES (?, ?)", (clip["id"], json.dumps(clip)))

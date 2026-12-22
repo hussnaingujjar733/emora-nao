@@ -1,0 +1,176 @@
+{
+  "version": "gesture-repair-rehearsal-v1",
+  "purpose": "rehearsal",
+  "basis": "Illustrative repair choices using timing variants of approved Webots R2025a recordings.",
+  "choices": [
+    "joy",
+    "concern",
+    "surprise",
+    "neutral",
+    "unclear"
+  ],
+  "clips": {
+    "d9937117-0582-53b8-9181-8ebf5d1fe12a": {
+      "expression": "joy",
+      "view": "front",
+      "sha256": "397fe924d704bf83d72c1339c62b41424f790834cfe25f812785c316f68facf4",
+      "source": "JOY_01 / original"
+    },
+    "5c5f2b86-fb83-57f8-9163-87663182051d": {
+      "expression": "joy",
+      "view": "front",
+      "sha256": "074e85b7a579db691ce7aae7a2192715be37d7160dfd3427228a5e73fe5ffabc",
+      "source": "JOY_01 / late"
+    },
+    "cd5a8735-0537-51b6-b767-f1e85bc37621": {
+      "expression": "joy",
+      "view": "front",
+      "sha256": "0ebd99df17665bd9bf10ea630090304efaec657397fd3177e2e05bcf8d0d6a00",
+      "source": "JOY_01 / early"
+    },
+    "031ef841-3330-502a-bf77-8b42dc943a91": {
+      "expression": "joy",
+      "view": "front",
+      "sha256": "2a1a5c97ce00926fa6e65ae909ddba6210f7dff46096709d71ad8d2d81b1ec30",
+      "source": "JOY_01 / hold"
+    },
+    "9a9b4645-cc37-5746-a2e4-362a35c8eea7": {
+      "expression": "concern",
+      "view": "front",
+      "sha256": "fffdb49cc9fbdab9c87d94880a5655d9e8e642dd11bebc2ad55b7f138210d614",
+      "source": "CONCERN_01 / original"
+    },
+    "4f703129-a8c1-5e84-9d59-65cf1a9e52bb": {
+      "expression": "concern",
+      "view": "front",
+      "sha256": "9dd8282d072401d9e1b63dbaca4c2ef8b218d3840056359daee4109165f5058b",
+      "source": "CONCERN_01 / late"
+    },
+    "5ba6203d-5e65-506e-aeb2-98151a83ea78": {
+      "expression": "concern",
+      "view": "front",
+      "sha256": "3a002b62998ed717cb096be2258638edf371cd0b7c26275b62039eec56566752",
+      "source": "CONCERN_01 / early"
+    },
+    "31e2e753-c848-5483-a3da-e604a17582ae": {
+      "expression": "concern",
+      "view": "front",
+      "sha256": "bf1b798792a88581ba785759e42ef780cfddc38019f97a67292db1a3befc1517",
+      "source": "CONCERN_01 / hold"
+    },
+    "690d87e6-1931-5a67-8ed9-40e778b10ceb": {
+      "expression": "joy",
+      "view": "three-quarter",
+      "sha256": "dc86f8858e27d3b6af6e8604c8c65defe30781797626054d357f354747321d27",
+      "source": "JOY_01 / original"
+    },
+    "6dcbc038-f8a7-57e6-bf3d-ed512594eac4": {
+      "expression": "joy",
+      "view": "three-quarter",
+      "sha256": "1a9301ef8277eda6897be5cfb3efb5cffcbebbc1069acd2e68b29d4f27b7b7bb",
+      "source": "JOY_01 / late"
+    },
+    "a1e2c1aa-074f-56e7-bf39-40ba50a7daf6": {
+      "expression": "joy",
+      "view": "three-quarter",
+      "sha256": "097dbb56aa0975c9a983e892dc338109a0a8eeea7088bcf6493ad85c782a5b8d",
+      "source": "JOY_01 / early"
+    },
+    "30e79a8d-b1a1-5126-887d-cd19e25d783a": {
+      "expression": "joy",
+      "view": "three-quarter",
+      "sha256": "8d3df49a47c858cea422d6010c51631452945936610aab235f197267891642f0",
+      "source": "JOY_01 / hold"
+    },
+    "fd249662-bb12-5f96-b7e3-9084cbccc309": {
+      "expression": "concern",
+      "view": "three-quarter",
+      "sha256": "408ba958d2caadc9292f3f8274a49d65f0bb8ca336d7bdba18b45e1c67ab186a",
+      "source": "CONCERN_01 / original"
+    },
+    "d567160a-7515-5846-a49c-8469ff4b963c": {
+      "expression": "concern",
+      "view": "three-quarter",
+      "sha256": "474ec8857c82b9496235b04e740e5f61a25539081915f92dc98a68cdba8e5cc2",
+      "source": "CONCERN_01 / late"
+    },
+    "6bbb7c51-00db-534b-8805-387536bb4593": {
+      "expression": "concern",
+      "view": "three-quarter",
+      "sha256": "11dbec8d1e84785d844c450d3fc0ae362bf3e3f5e86e760c3e3bd24101d1f668",
+      "source": "CONCERN_01 / early"
+    },
+    "5fdd4753-226e-58eb-84dd-18b0407507ca": {
+      "expression": "concern",
+      "view": "three-quarter",
+      "sha256": "32a06ca9a6549fe8c6294f5f70be48a921238556e2c1f61dba1c5e230d4025af",
+      "source": "CONCERN_01 / hold"
+    }
+  },
+  "trials": [
+    {
+      "first": "d9937117-0582-53b8-9181-8ebf5d1fe12a",
+      "fixed": "cd5a8735-0537-51b6-b767-f1e85bc37621",
+      "repairs": {
+        "neutral": "031ef841-3330-502a-bf77-8b42dc943a91",
+        "concern": "5c5f2b86-fb83-57f8-9163-87663182051d"
+      }
+    },
+    {
+      "first": "5c5f2b86-fb83-57f8-9163-87663182051d",
+      "fixed": "cd5a8735-0537-51b6-b767-f1e85bc37621",
+      "repairs": {
+        "neutral": "031ef841-3330-502a-bf77-8b42dc943a91",
+        "concern": "d9937117-0582-53b8-9181-8ebf5d1fe12a"
+      }
+    },
+    {
+      "first": "9a9b4645-cc37-5746-a2e4-362a35c8eea7",
+      "fixed": "5ba6203d-5e65-506e-aeb2-98151a83ea78",
+      "repairs": {
+        "neutral": "31e2e753-c848-5483-a3da-e604a17582ae",
+        "joy": "4f703129-a8c1-5e84-9d59-65cf1a9e52bb"
+      }
+    },
+    {
+      "first": "4f703129-a8c1-5e84-9d59-65cf1a9e52bb",
+      "fixed": "5ba6203d-5e65-506e-aeb2-98151a83ea78",
+      "repairs": {
+        "neutral": "31e2e753-c848-5483-a3da-e604a17582ae",
+        "joy": "9a9b4645-cc37-5746-a2e4-362a35c8eea7"
+      }
+    },
+    {
+      "first": "690d87e6-1931-5a67-8ed9-40e778b10ceb",
+      "fixed": "a1e2c1aa-074f-56e7-bf39-40ba50a7daf6",
+      "repairs": {
+        "neutral": "30e79a8d-b1a1-5126-887d-cd19e25d783a",
+        "concern": "6dcbc038-f8a7-57e6-bf3d-ed512594eac4"
+      }
+    },
+    {
+      "first": "6dcbc038-f8a7-57e6-bf3d-ed512594eac4",
+      "fixed": "a1e2c1aa-074f-56e7-bf39-40ba50a7daf6",
+      "repairs": {
+        "neutral": "30e79a8d-b1a1-5126-887d-cd19e25d783a",
+        "concern": "690d87e6-1931-5a67-8ed9-40e778b10ceb"
+      }
+    },
+    {
+      "first": "fd249662-bb12-5f96-b7e3-9084cbccc309",
+      "fixed": "6bbb7c51-00db-534b-8805-387536bb4593",
+      "repairs": {
+        "neutral": "5fdd4753-226e-58eb-84dd-18b0407507ca",
+        "joy": "d567160a-7515-5846-a49c-8469ff4b963c"
+      }
+    },
+    {
+      "first": "d567160a-7515-5846-a49c-8469ff4b963c",
+      "fixed": "6bbb7c51-00db-534b-8805-387536bb4593",
+      "repairs": {
+        "neutral": "5fdd4753-226e-58eb-84dd-18b0407507ca",
+        "joy": "fd249662-bb12-5f96-b7e3-9084cbccc309"
+      }
+    }
+  ]
+}

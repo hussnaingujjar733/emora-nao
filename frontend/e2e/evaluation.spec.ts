@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('plays blinded NAO clips, resumes a trial and exports the completed rehearsal', async ({ page }) => {
+  test.setTimeout(75000);
+  await page.goto('/?evaluate=research');
+  await expect(page.getByRole('heading', { name: 'Emotion Evaluation Studio' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start rehearsal' }).click();
+  const link = page.getByRole('link', { name: 'Open participant view' });
+  await expect(link).toHaveAttribute('href', /^\/\?evaluate=[a-f0-9-]+$/);
+  const path = (await link.getAttribute('href'))!;
+  await page.goto(path);
+
+  const save = page.getByRole('button', { name: 'Save response' });
+  const video = page.getByLabel('Simulated NAO gesture');
+  const phase = page.locator('.evaluation-progress');
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Joy' })).toBeDisabled();
+  await expect(page.getByText('Confusion-aware', { exact: true })).toHaveCount(0);
+
+  async function guess(label: string) {
+    await video.evaluate((node: HTMLVideoElement) => { node.playbackRate = 8; });
+    await page.getByRole('button', { name: 'Play clip', exact: true }).click();
+    await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(640);
+    const option = page.getByRole('radio', { name: label, exact: true });
+    await expect(option).toBeEnabled();
+    await option.check({ timeout: 5000 });
+    await page.getByLabel('Confidence (optional)').selectOption('4');
+    await save.click();
+  }
+
+  for (let trial = 1; trial <= 8; trial++) {
+    await expect(phase).toContainText('Trial ' + trial + ' of 8');
+    await guess('Neutral');
+    await expect(phase).toContainText('Clip 2 of 2');
+    if (trial === 1) {
+      await page.reload();
+      await expect(phase).toContainText('Clip 2 of 2');
+      await expect(save).toBeDisabled();
+    }
+    await guess('Joy');
+  }
+  await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
+  await page.goto('/?evaluate=research');
+  await page.getByRole('button', { name: 'Refresh results' }).click();
+  await expect(page.getByRole('row', { name: 'Fixed alternate 4 2 / 4' })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Confusion-aware 4 2 / 4' })).toBeVisible();
+  await page.getByText('Compare camera views').click();
+  await expect(page.getByRole('heading', { name: 'Three-quarter' })).toBeVisible();
+  await page.getByLabel('Confusion matrix stage').selectOption('second');
+  const exported = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const download = await exported;
+  const csv = await readFile(await download.path(), 'utf8');
+  expect(csv).toContain('manifest_sha256,assignment_seed');
+  expect(csv).toContain('confusion_match');
+  expect(csv.trim().split('\n')).toHaveLength(9);
+});
+
+test('flags a failed clip separately and advances without scoring a guess', async ({ page }) => {
+  const started = await page.request.post('/api/evaluation/runs');
+  const trial = await started.json();
+  await page.route('**/api/evaluation/runs/*/media/*', route => route.fulfill({ status: 503 }));
+  await page.goto('/?evaluate=' + trial.id);
+  await expect(page.getByRole('button', { name: 'Retry clip' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save response' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Report playback problem' }).click();
+  await expect(page.locator('.evaluation-progress')).toContainText('Trial 2 of 8');
+  const report = await (await page.request.get('/api/evaluation/research')).json();
+  const row = report.trials.find((entry: { run_id: string }) => entry.run_id === trial.id);
+  expect(row).toMatchObject({ failed_stage: 1, first_answer: null, second_answer: null });
+});
+
+test('opens the two controlled speech timing videos from the researcher view', async ({ page }) => {
+  await page.goto('/?evaluate=research');
+  await page.getByText('Speech timing preview', { exact: true }).click();
+  const clip = page.getByLabel('Speech timing video');
+  await expect(page.getByRole('button', { name: '450 ms offset' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(clip).toHaveAttribute('src', '/api/evaluation/timing/a');
+  await page.getByRole('button', { name: '1050 ms offset' }).click();
+  await expect(clip).toHaveAttribute('src', '/api/evaluation/timing/b');
+  await expect.poll(() => clip.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(640);
+});

@@ -91,3 +91,9 @@ Motion Studio can assign an exact, successfully previewed clip to Joy, Concern o
 ## Indirect surprise and excitement
 
 Condition C recognizes supported indirect expressions such as “I never saw that coming” and “I can hardly wait”. The adaptive model receives guidance on expectation and anticipation when the local rules find no clear cue. Conflict and correction checks run before the interaction selects an approved gesture. Condition A and B keep their neutral gesture policy.
+
+## Emotion Evaluation Studio
+
+The independent evaluation runner presents two silent NAO clips on every trial. Counterbalanced fixed and confusion-aware strategies select only frozen recordings. Trials save each guess and optionally confidence, survive browser reloads and flag media failures separately. The researcher view provides paired recovery differences, per-view summaries, confusion matrices and CSV/JSON exports. The bundled 16 clips use approved native Webots Joy and Concern previews with timing variants and two camera views. The separate timing preview muxes the same gesture and spoken line with two controlled offsets.
+
+The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
