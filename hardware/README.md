@@ -24,6 +24,8 @@ Replace `ROBOT_IP` and the interpreter path with the lab values. Use `--port` if
 
 Record the reported body and NAOqi versions for the lab handoff. Network and SDK errors are reported in JSON with a nonzero exit status. Test the connection explicitly from the lab computer or an approved lab VPN.
 
+The probe reports `connection_profile` as `nao_v5`, `nao_v6` or `unrecognized`. It matches reported NAO body revisions and checks for a conflicting head revision when the SDK supplies one. Record the firmware version separately to select the lab's SDK. The profile describes identity only. Use Studio's local laptop or USB microphone and camera for this milestone. Testing the robot's own audio and camera requires access to the exact lab unit.
+
 ## Later physical validation
 
 The reusable interface between EMORA and its robot adapters is the approved gesture ID, such as `JOY_01`. A physical adapter will need a reviewed behavior for each ID on the exact robot model. Hardware validation requires the lab supervisor's approval and a working emergency stop. The connection probe has been tested with a fake SDK. A physical NAO and the vendor's installed runtime still need a lab verification.

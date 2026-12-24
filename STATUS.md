@@ -97,3 +97,9 @@ Condition C recognizes supported indirect expressions such as “I never saw tha
 The independent evaluation runner presents two silent NAO clips on every trial. Counterbalanced fixed and confusion-aware strategies select only frozen recordings. Trials save each guess and optionally confidence, survive browser reloads and flag media failures separately. The researcher view provides paired recovery differences, per-view summaries, confusion matrices and CSV/JSON exports. The bundled 16 clips use approved native Webots Joy and Concern previews with timing variants and two camera views. The separate timing preview muxes the same gesture and spoken line with two controlled offsets.
 
 The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
+
+## Windows desktop launcher and local media
+
+The launcher uses Docker Compose to start Webots on localhost, reuse an existing build and keep research sessions in a named volume. It waits for the simulator controller and camera frame before opening Studio. The default profile makes deterministic replies. The optional profile runs Qwen locally.
+
+Live Interaction and Motion Studio share microphone selection. The setup check uses the same choice. The webcam preview supports local cameras and stops streams when the controls close or a device changes. The physical NAO identity probe reports V5 and V6 profile matches and retains the movement gate. Windows device acceptance, a real lab SDK connection and physical gestures require the target equipment.

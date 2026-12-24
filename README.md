@@ -2,6 +2,27 @@
 
 A browser-based research platform in development for uncertainty-aware emotional adaptation and conversational repair. The current studio supports text and voice dialogue with an original generic 3D humanoid, a mock robot adapter, and per-session SQLite telemetry.
 
+## Start the Windows desktop launcher
+
+1. Start Docker Desktop with Linux containers enabled.
+2. Double-click **Start EMORA Studio.cmd** in the repository folder. The first launch builds the Webots image. The launcher waits for the live NAO camera and opens [Studio on this PC](http://127.0.0.1:7860/).
+3. Open **Microphone and camera** in **Live interaction** to select your laptop or USB devices. **Show my camera** opens a local preview. Closing the controls stops the camera.
+
+The launcher binds to localhost and saves session records in its Docker volume. It uses deterministic dialogue by default. From a PowerShell terminal in the repository folder:
+
+```powershell
+# Optional local Qwen model. The first build also downloads the model.
+& '.\Start EMORA Studio.cmd' -LocalModel
+# Rebuild after a source update. Add -LocalModel to rebuild that profile.
+& '.\Start EMORA Studio.cmd' -Rebuild
+# Use a different local port if 7860 is occupied.
+& '.\Start EMORA Studio.cmd' -Port 7861
+# Stop the desktop container and retain saved sessions.
+& '.\Start EMORA Studio.cmd' -Stop
+```
+
+Use the [Windows device checklist](BROWSER_ACCEPTANCE.md#windows-desktop-launcher) on the target laptop. For physical lab setup, use the [NAOqi identity check](hardware/README.md).
+
 ## Start the studio
 
 Use Python 3.12 and Node.js 22 or later. Install FFmpeg and put it on PATH to enable transcription. Run these commands from the repository root.

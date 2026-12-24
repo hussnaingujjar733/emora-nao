@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -13,6 +14,11 @@ from backend.gestures import validate_gesture
 WORKER = Path(__file__).with_name("naoqi_worker.py")
 RESULT_PREFIX = "EMORA_NAOQI "
 TIMEOUT_SECONDS = 12
+NaoProfile = Literal["nao_v5", "nao_v6", "unrecognized"]
+HARDWARE_REVISIONS: dict[str, NaoProfile] = {
+    "VERSION_50": "nao_v5", "V50": "nao_v5", "V5.0": "nao_v5",
+    "VERSION_60": "nao_v6", "V60": "nao_v6", "V6.0": "nao_v6",
+}
 
 
 class ProbeError(ValueError):
@@ -26,6 +32,16 @@ class RobotIdentity(BaseModel):
     model_type: str = Field(min_length=1, max_length=64)
     body_version: str | None = Field(default=None, max_length=64)
     head_version: str | None = Field(default=None, max_length=64)
+
+
+def connection_profile(identity: RobotIdentity) -> NaoProfile:
+    if identity.model_type.strip().casefold() not in {"nao", "naoh25"}:
+        return "unrecognized"
+    body = HARDWARE_REVISIONS.get((identity.body_version or "").strip().upper(), "unrecognized")
+    head = (identity.head_version or "").strip().upper()
+    if head and HARDWARE_REVISIONS.get(head) != body:
+        return "unrecognized"
+    return body
 
 
 def nao_address(host: str, port: int) -> str:
@@ -92,7 +108,10 @@ def main() -> int:
             output = plan_gesture(args.gesture_id)
         else:
             identity = probe_robot(args.host, args.port, args.sdk_python)
-            output = {"status": "connected", "movement_enabled": False, "robot": identity.model_dump()}
+            output = {
+                "status": "connected", "movement_enabled": False, "robot": identity.model_dump(),
+                "connection_profile": connection_profile(identity),
+            }
     except ValueError as error:
         print(json.dumps({"status": "error", "message": str(error)}))
         return 1

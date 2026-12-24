@@ -12,12 +12,19 @@ Use the owner-only HTTPS preview, or localhost if the studio runs on your comput
 
 Repeat on available Chrome, Firefox and Safari devices. The browser reports lifecycle timings, which can differ from sound heard through speakers or headphones. Automated Cloud tests use prerecorded virtual microphone input and instrumented speech callbacks. They do not establish device permission prompt behavior, audible playback, perceived synchronization, cross-browser recording, or physical NAO motion.
 
+## Windows desktop launcher
+
+1. Start Docker Desktop in Linux container mode. Double-click **Start EMORA Studio.cmd** and wait for the Studio browser window and **Live Webots camera**. With the default profile, the banner reads **DETERMINISTIC DEMO**.
+2. Open **Microphone and camera**. Grant the relevant permissions when starting a recording or preview. With a USB microphone plugged in, choose it and record a phrase while speaking into that device. Stop, confirm the expected transcript and repeat with **Default microphone**.
+3. Select a laptop or USB camera and choose **Show my camera**. Switch sources and verify the image changes. Close **Microphone and camera** and confirm the camera activity indicator turns off. Reopen the controls and start a fresh preview.
+4. Send a test message and save its session JSON URL. Run `& '.\Start EMORA Studio.cmd' -Stop` in PowerShell, reopen the launcher and confirm that the saved URL still returns the session. Use the same port for both launches.
+
 ## Motion Studio on Windows
 
 1. Open **Motion Studio** beside the live Webots camera. Verify that measured and commanded angles appear for **HeadYaw**, then add a second pose, mirror it, save the clip and load it again. Choose **Preview in Webots** and check that NAO performs both poses and returns to rest.
 2. Open **Voice commands**, record “raise your right hand,” stop to transcribe, correct the text if needed, and choose **Move NAO**. Repeat with a head turn and a knee bend and confirm the requested side. Try “don't turn your head left” and confirm that no clip runs.
 3. Start another motion and choose **Stop motion** after it begins. Watch NAO return to rest and confirm the controller reports the stop. Execute a new command to check recovery.
-4. Choose **Show my camera**, test the browser permission prompt and turn the camera off. Return to **Live interaction**, enable **Review spoken turns**, start hands-free and confirm that an edited transcript is the one sent to the dialogue.
+4. Open **Microphone and camera** and choose **Show my camera**. Test the browser permission prompt and turn the camera off. Return to **Live interaction**, enable **Review spoken turns**, start hands-free and confirm that an edited transcript is the one sent to the dialogue.
 
 ### Arm and hand animation
 

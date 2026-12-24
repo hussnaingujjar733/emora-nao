@@ -1,5 +1,6 @@
 import { EmotionTrial, EvaluationResearch } from './EmotionEvaluation';
 import { loadExpressionAssignments } from './expressionClips';
+import { MediaSettings } from './MediaSettings';
 import { MotionStudio, type JointSelection } from './MotionStudio';
 import { WebotsCameraControls } from './WebotsCameraControls';
 import { WebotsView } from './WebotsView';
@@ -83,6 +84,7 @@ function Studio() {
   const [handsFree, setHandsFree] = useState(false);
   const [reviewVoice, setReviewVoice] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [microphoneId, setMicrophoneId] = useState('');
   const voiceSession = useRef<AudioContext | null>(null);
   const submitting = useRef(false);
   const microphone = useMicrophone(result => {
@@ -96,7 +98,7 @@ function Studio() {
     setRecognitionMs(result.transcription_ms);
     setReviewing(Boolean(activeVoice));
     if (!activeVoice) input.current?.focus();
-  });
+  }, undefined, microphoneId);
   const session = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -327,7 +329,7 @@ function Studio() {
         <button type="button" className="secondary" disabled={pending || microphone.busy || simulation.running || playback.webotsActive || handsFree}
           onClick={() => { playback.cancel(); setSetupCheck(true); }}>Check my setup</button>
       </div>
-      {setupCheck && <SetupCheck voice={voice}
+      {setupCheck && <SetupCheck voice={voice} microphoneId={microphoneId}
         onClose={() => setSetupCheck(false)} />}
       <nav className="studio-nav" aria-label="Studio sections">
         <a href="#interaction" onClick={() => { if (!simulation.running) setMotionStudio(false); }}>Live interaction</a>
@@ -372,6 +374,7 @@ function Studio() {
         </section>
         {showMotionStudio ? <MotionStudio simulation={simulation} connected={Boolean(simulator?.connected)}
           selection={jointSelection} onSelect={setJointSelection}
+          microphoneId={microphoneId} onMicrophoneChange={setMicrophoneId}
           assignments={expressionAssignments} onAssignmentsChange={setExpressionAssignments} />
           : <section className="panel conversation" aria-labelledby="conversation-heading">
           <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
@@ -422,6 +425,9 @@ function Studio() {
               </span>
             </div>
             {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
+            <MediaSettings microphoneId={microphoneId} onMicrophoneChange={setMicrophoneId}
+              microphoneBusy={microphone.busy || handsFree} recording={microphone.status === 'recording'}
+              disabled={Boolean(pilot || setupCheck)} />
             <form onSubmit={send}><input readOnly={microphone.busy || (handsFree && !reviewing)} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || (handsFree && !reviewing) || !text.trim()}>{pending ? 'Sending…' : reviewing ? 'Send transcript' : 'Send'}</button></form>
             {error && <p className="error" role="alert">{error}</p>}
           </div>

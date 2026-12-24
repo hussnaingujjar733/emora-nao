@@ -395,6 +395,7 @@ test('saves and mirrors a mixed arm and hand timeline, then stops an acknowledge
   await studio.getByRole('button', { name: 'Save clip' }).click();
   await expect(studio.getByText('Saved in this browser.')).toBeVisible();
 
+  await page.request.post(next, { headers, data: reading });
   await page.reload();
   await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
   await studio.getByRole('combobox', { name: 'Load saved clip' }).selectOption('Mirrored arm poses');
@@ -404,6 +405,7 @@ test('saves and mirrors a mixed arm and hand timeline, then stops an acknowledge
   await group.getByRole('button', { name: 'Right arm' }).click();
   await expect(slider('RElbowYaw')).toHaveValue('-0.55');
   await expect(slider('RHandGrip')).toHaveValue('0.45');
+  await page.request.post(next, { headers, data: reading });
   const poseResponse = page.waitForResponse(item => new URL(item.url()).pathname === simulator + '/poses');
   await studio.getByRole('button', { name: 'Preview in Webots' }).click();
   expect((await poseResponse).status()).toBe(201);
@@ -469,6 +471,7 @@ test('saves a linked leg pose and requires confirmation for a recorded clip requ
   await studio.getByRole('button', { name: 'Save clip' }).click();
   await expect(studio.getByText('Saved in this browser.')).toBeVisible();
 
+  await page.request.post(next, { headers, data: reading });
   await page.reload();
   await page.getByRole('button', { name: 'Motion Studio', exact: true }).click();
   await studio.getByRole('button', { name: 'Voice commands' }).click();

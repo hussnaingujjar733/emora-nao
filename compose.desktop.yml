@@ -1,0 +1,26 @@
+name: emora-nao-desktop
+
+services:
+  studio:
+    image: emora-studio:desktop-${EMORA_DESKTOP_TARGET:-webots}
+    build:
+      context: .
+      target: ${EMORA_DESKTOP_TARGET:-webots}
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:${EMORA_DESKTOP_PORT:-7860}:7860"
+    environment:
+      EMORA_ENABLE_PAID_API: "0"
+      EMORA_DB: /home/emora/emora.sqlite3
+    volumes:
+      - sessions:/home/emora
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:7860/api/simulator/ready', timeout=3).close()"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+      start_period: 120s
+    stop_grace_period: 25s
+
+volumes:
+  sessions:

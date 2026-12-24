@@ -1,0 +1,37 @@
+name: Desktop startup
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop.yml'
+      - 'Start-EmoraStudio.ps1'
+      - 'Start EMORA Studio.cmd'
+      - 'compose.desktop.yml'
+      - 'Dockerfile'
+      - 'simulation/launch.py'
+      - 'backend/store.py'
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    name: Linux Docker startup and session recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start with the desktop launcher
+        shell: bash
+        run: pwsh -NoLogo -NoProfile -File ./Start-EmoraStudio.ps1 -NoBrowser -Port 17860
+      - name: Check that the session survives container recreation
+        shell: bash
+        run: |
+          studio_url=http://127.0.0.1:17860
+          session_id=$(curl -fsS --max-time 10 -H 'Content-Type: application/json' \
+            --data '{"condition":"C","text":"I passed my exam!"}' "$studio_url/api/interactions" | jq -er .session_id)
+          pwsh -NoLogo -NoProfile -File ./Start-EmoraStudio.ps1 -Stop
+          docker compose --file compose.desktop.yml down
+          pwsh -NoLogo -NoProfile -File ./Start-EmoraStudio.ps1 -NoBrowser -Port 17860
+          curl -fsS --max-time 10 "$studio_url/api/sessions/$session_id/research" |
+            jq -e '(.interactions | length) == 1'

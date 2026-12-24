@@ -1,6 +1,7 @@
 import { clipExpressions, expressionLabels, reviewExpressionClip, saveExpressionAssignments,
   type ClipExpression, type ExpressionAssignments } from './expressionClips';
 import { useEffect, useRef, useState } from 'react';
+import { MediaSettings } from './MediaSettings';
 import { useMicrophone } from './useMicrophone';
 import type { useWebotsMotion } from './VirtualNao';
 import type { BalanceReading, JointReading, JointSnapshot, PoseAxes, PoseProgram, WebotsJob } from './webots';
@@ -65,52 +66,17 @@ function loadPoses(): SavedPose[] {
   }
 }
 
-function SpeakerCamera() {
-  const [enabled, setEnabled] = useState(false);
-  const [error, setError] = useState('');
-  const video = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let stream: MediaStream | undefined;
-    let released = false;
-    async function open() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 480 } }, audio: false });
-        if (released) stream.getTracks().forEach(track => track.stop());
-        else if (video.current) video.current.srcObject = stream;
-      } catch {
-        if (!released) {
-          setError('Webcam unavailable. Allow camera access or continue with voice.');
-          setEnabled(false);
-        }
-      }
-    }
-    void open();
-    return () => {
-      released = true;
-      stream?.getTracks().forEach(track => track.stop());
-    };
-  }, [enabled]);
-
-  return <div className="speaker-camera">
-    <button className="secondary" type="button" aria-pressed={enabled}
-      disabled={!navigator.mediaDevices?.getUserMedia}
-      onClick={() => { setError(''); setEnabled(!enabled); }}>
-      {enabled ? 'Turn off my camera' : 'Show my camera'}
-    </button>
-    {enabled && <video ref={video} autoPlay playsInline muted aria-label="Local webcam preview" />}
-    {error && <p role="alert" className="error">{error}</p>}
-  </div>;
-}
-
-export function MotionStudio({ simulation, connected, selection, onSelect, assignments, onAssignmentsChange }: {
+export function MotionStudio({
+  simulation, connected, selection, onSelect, assignments, onAssignmentsChange, microphoneId, onMicrophoneChange,
+}: {
   simulation: ReturnType<typeof useWebotsMotion>;
   connected: boolean;
   selection: JointSelection;
   onSelect: (selection: JointSelection) => void;
   assignments: ExpressionAssignments;
   onAssignmentsChange: (assignments: ExpressionAssignments) => void;
+  microphoneId: string;
+  onMicrophoneChange: (id: string) => void;
 }) {
   const [axes, setAxes] = useState<PoseAxes>({});
   const [joints, setJoints] = useState<JointReading[]>([]);
@@ -145,7 +111,7 @@ export function MotionStudio({ simulation, connected, selection, onSelect, assig
     if (isConnected.current && text.trim() && (replayName(text) !== null || autoRunRef.current)) {
       void sendCommand(text);
     }
-  }, 9000);
+  }, 9000, microphoneId);
 
   useEffect(() => {
     if (!connected) {
@@ -504,7 +470,8 @@ export function MotionStudio({ simulation, connected, selection, onSelect, assig
       </div>
       {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
       {result && <p role="status" aria-label="Command result">{result}</p>}
-      <SpeakerCamera />
+      <MediaSettings microphoneId={microphoneId} onMicrophoneChange={onMicrophoneChange}
+        microphoneBusy={microphone.busy} recording={microphone.status === 'recording'} />
     </div>}
   </section>;
 }

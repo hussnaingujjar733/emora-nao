@@ -205,6 +205,11 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .pose-sliders output { text-align:right; color:var(--mint); font-variant-numeric:tabular-nums; }
 .motion-actions input[type="number"] { width:75px; padding:5px; }
 .motion-actions button, .voice-motion .send { min-height:36px; }
+.media-settings { color:var(--muted); font-size:12px; }
+.media-settings summary { cursor:pointer; padding:4px 0; width:fit-content; }
+.media-settings[open] .speaker-camera { padding:8px 0; }
+.media-settings select { max-width:min(100%,210px); }
+.media-settings label { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
 .speaker-camera { display:grid; justify-items:start; gap:9px; }
 .speaker-camera video { display:block; width:min(100%,290px); max-height:190px; background:#101a26; border:1px solid var(--line); border-radius:9px; }
 
