@@ -214,3 +214,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The production frontend build passed with the existing bundle-size warning. All 32 Chromium tests passed in a serial run. The media tests check device constraints, webcam switching and release, and cleanup when camera permission arrives after cancellation. They use virtual devices.
 - Docker Compose configuration resolved both profiles, loopback-only ports and a named session volume. PowerShell 7 on Linux exercised build and reuse selection, stop, and both readiness URLs using a Docker command shim and real native Webots endpoints. A native Webots run completed six B/C jobs. A saved test session was still readable after restarting on the local Qwen profile, which served a local model reply and rendered the live Studio in Chromium.
 - The fresh image build on the Cloud machine failed because the Docker storage ran out of disk space. The desktop CI workflow builds the default image and checks the named volume by recreating the container. Windows Docker Desktop, real microphone and webcam selection, audible output and a physical NAO remain target-device checks. Paid APIs were disabled.
+
+## CPU VM local-model defaults
+
+- Nine launcher tests passed for default and overridden context/thread settings, invalid environment values, CPU-only arguments and reduced batch sizes.
+- `git diff --check` passed. A Docker image rebuild and Azure VM startup were not run in this environment.
