@@ -201,6 +201,13 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The face model and runtime are fetched on first opt-in from pinned public asset URLs; frame inference remains browser-local. The model-enabled real-camera path, device consent/usability, facial cue accuracy, voice-prosody emotion modeling, and participant evaluation remain unverified. Voice RMS is only an acoustic level measurement, not an emotion classifier.
 - The complete 34-test browser suite had 28 passes and 6 failures before microphone recording began; those cases require the file-backed virtual microphone, which this runner did not provide. The external model/runtime hosts were also blocked from this environment, so only the explicit model-load fallback—not live face inference—was verified.
 
+## Robot adapter framework
+
+- The focused backend suite passed 64 tests, including adapter metadata, strict registry behavior, the NAOqi movement gate and existing interaction/policy regressions.
+- The complete backend suite passed 122 tests with the bundled FFmpeg test binary on `PATH`.
+- The frontend production build passed. The 3D bundle remains above 500 kB and retains the existing Vite warning.
+- Adapter inventory and stop behavior are exposed through the API. Only the mock adapter executes in the current backend; Webots remains on the simulator router and physical NAO movement remains disabled.
+
 ## Windows desktop launcher and local media
 
 - The backend suite passed 113 tests. The NAOqi tests use a fake SDK to check read-only calls, V5 and V6 profile selection, unrecognised or mixed revisions and the physical movement gate.

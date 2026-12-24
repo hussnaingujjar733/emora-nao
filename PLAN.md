@@ -9,6 +9,7 @@
 - Studio: dedicated Overview, Live Interaction, 3D Robot, Emotion Monitor, Behaviour Library, Experiment Studio, Analytics and Settings views.
 - Deployment: verify hosting limits and costs, add HTTPS, authentication, rate limiting, persistence and secrets configuration.
 - Physical NAO: verify the read-only identity probe with the lab robot and its SDK. Prepare supervised validation of separately reviewed physical behaviors.
+- Robot adapter framework: expose strict mock, Webots and future NAOqi adapter metadata and movement gates. Add vendor-specific physical behaviors only after lab approval and emergency-stop validation.
 - Thesis: prepare a verified literature review, hypotheses, ethics protocol, evaluation methodology, reproducibility steps and results templates.
 
 The Webots NAO bridge now runs neutral, joy and concern clips for the exam scenario. Finish local desktop acceptance before freezing the simulated study protocol. Real model benchmarking and participant ethics approval remain separate tasks.

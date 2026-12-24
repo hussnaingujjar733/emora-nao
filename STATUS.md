@@ -48,6 +48,10 @@ Condition C has distinct labels for anger, frustration, fear and relief. Direct 
 
 The standalone benchmark drives Condition C through Chromium against the local Qwen3 and Webots profile. A versioned set of 40 synthetic prompts balances five target robot expressions. The runner records interpretation, selected and completed gesture, clarification, repair and three separate timing clocks. Its CSV and JSON retain errors and model fallbacks. See [the benchmark guide](thesis/EMOTION_BENCHMARK.md) for the software results and validation limits.
 
+## Robot adapter framework
+
+EMORA now exposes a strict mock, Webots and future NAOqi/NAOqi physical adapter contract. The API reports registered adapters and movement gates. Webots retains its existing simulator queue, while the NAOqi adapter is read-only and physical movement remains disabled. Arbitrary joint commands are outside the adapter contract; any physical robot integration requires a vendor adapter, reviewed behaviors, supervision and an emergency-stop path.
+
 ## Physical NAO lab handoff
 
 The lab CLI plans a gesture from EMORA's existing registry and reads identity from an explicitly selected NAOqi endpoint. The SDK worker uses a separately selected interpreter. The Studio's simulation remains the verified movement backend. The lab robot check is pending. See the [handoff guide](hardware/README.md).

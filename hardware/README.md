@@ -29,3 +29,16 @@ The probe reports `connection_profile` as `nao_v5`, `nao_v6` or `unrecognized`. 
 ## Later physical validation
 
 The reusable interface between EMORA and its robot adapters is the approved gesture ID, such as `JOY_01`. A physical adapter will need a reviewed behavior for each ID on the exact robot model. Hardware validation requires the lab supervisor's approval and a working emergency stop. The connection probe has been tested with a fake SDK. A physical NAO and the vendor's installed runtime still need a lab verification.
+
+## Adapter framework
+
+The backend exposes the registered adapter inventory through `GET /api/robot/adapters` and
+`GET /api/robot/status`. The Webots adapter remains separate from its existing simulator
+router, while the NAOqi adapter is a future physical boundary with movement disabled.
+Only the mock adapter executes in the current backend.
+
+Every adapter must expose strict identity, capability and safety metadata. It may accept only
+allowlisted gesture IDs and must report `movement_enabled: false` until the exact robot behavior
+has been reviewed, supervised and tested. Arbitrary joint commands are not an EMORA adapter
+contract. Adding another robot requires a vendor-specific adapter, robot-profile validation,
+an emergency-stop path and separate hardware acceptance.
