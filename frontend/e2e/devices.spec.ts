@@ -28,7 +28,28 @@ test('selects local devices, closes camera tracks and captures only the chosen m
       const request = { ...constraints };
       if (typeof request.audio === 'object') request.audio = { ...request.audio, deviceId: undefined };
       if (typeof request.video === 'object') request.video = { ...request.video, deviceId: undefined };
-      const stream = await capture(request);
+      let stream: MediaStream;
+      if (constraints.video && constraints.audio === false) {
+        stream = document.createElement('canvas').captureStream(1);
+      } else if (typeof constraints.audio === 'object') {
+        const audio = new AudioContext();
+        const destination = audio.createMediaStreamDestination();
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        gain.gain.value = 0.05;
+        oscillator.connect(gain).connect(destination);
+        oscillator.start();
+        await audio.resume();
+        const track = destination.stream.getAudioTracks()[0];
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          stop();
+          void audio.close();
+        };
+        stream = destination.stream;
+      } else {
+        stream = await capture(request);
+      }
       window.emoraCaptures.push({ constraints, tracks: stream.getTracks() });
       return stream;
     };
@@ -74,7 +95,9 @@ test('a late camera permission result releases the stream after the preview is c
     window.emoraCaptures = [];
     media.getUserMedia = async constraints => {
       await gate;
-      const stream = await capture(constraints);
+      const stream = constraints.video && constraints.audio === false
+        ? document.createElement('canvas').captureStream(1)
+        : await capture(constraints);
       window.emoraCaptures.push({ constraints, tracks: stream.getTracks() });
       return stream;
     };
@@ -87,4 +110,29 @@ test('a late camera permission result releases the stream after the preview is c
   await page.evaluate(() => document.dispatchEvent(new Event('release-camera')));
   await expect.poll(() => page.evaluate(() => window.emoraCaptures[0]?.tracks[0].readyState)).toBe('ended');
   await expect(page.getByLabel('Local webcam preview')).toHaveCount(0);
+});
+
+test('expression model failure keeps the webcam local and text interaction available', async ({ context, page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+  });
+  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+  await page.route('https://storage.googleapis.com/**', route => route.abort());
+  let interaction: Record<string, unknown> | undefined;
+  await page.route('**/api/interactions', async route => {
+    interaction = route.request().postDataJSON();
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.getByText('Microphone and camera', { exact: true }).click();
+  await page.getByRole('button', { name: 'Show my camera' }).click();
+  await expect(page.getByLabel('Local webcam preview')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Use local expression cues' }).check();
+  await expect(page.getByRole('alert')).toContainText('Camera preview is still available');
+  await page.getByRole('textbox', { name: 'Your message' }).fill('I passed my exam!');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('log')).toContainText('wonderful news');
+  expect(interaction?.visual_cue).toBeNull();
+  expect(interaction).not.toHaveProperty('image');
+  expect(interaction).not.toHaveProperty('video');
 });

@@ -8,10 +8,11 @@ import { useWebotsStatus, type WebotsCue } from './webots';
 import { SetupCheck } from './SetupCheck';
 import { VirtualNao, useWebotsMotion } from './VirtualNao';
 import { ResearchLab, loadHistory, rememberRun, saveHistory, type Condition, type Pilot } from './ResearchLab';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Robot } from './Robot';
 import { useMicrophone } from './useMicrophone';
+import type { VisualAffect } from './faceAffect';
 import { usePlayback, type WebotsPlayback } from './usePlayback';
 import './style.css';
 
@@ -29,6 +30,7 @@ type Turn = {
   robot_expression: string;
   gesture: { id: string; duration_ms: number };
   robot_event: { status: string };
+  signals: { visual_cue: VisualAffect | null; visual_used: boolean; voice_energy: number | null };
   metrics: { response_ms: number; dialogue_ms: number; transcription_ms: number | null; clarification: boolean; repair: boolean;
     usage: { input_tokens: number; output_tokens: number; estimated_cost_usd: number | null } | null };
 };
@@ -85,13 +87,21 @@ function Studio() {
   const [reviewVoice, setReviewVoice] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [microphoneId, setMicrophoneId] = useState('');
+  const [voiceEnergy, setVoiceEnergy] = useState<number | null>(null);
+  const voiceEnergyRef = useRef<number | null>(null);
+  const visualAffectRef = useRef<VisualAffect | null>(null);
+  const setVisualAffect = useCallback((cue: VisualAffect | null) => {
+    visualAffectRef.current = cue;
+  }, []);
   const voiceSession = useRef<AudioContext | null>(null);
   const submitting = useRef(false);
   const microphone = useMicrophone(result => {
     const activeVoice = voiceSession.current;
     setRecognizer(result.recognizer);
+    voiceEnergyRef.current = result.voice_energy;
+    setVoiceEnergy(result.voice_energy);
     if (activeVoice && !reviewVoice) {
-      void submitTurn(result.text.slice(0, 2000), result.transcription_ms, activeVoice);
+      void submitTurn(result.text.slice(0, 2000), result.transcription_ms, activeVoice, result.voice_energy);
       return;
     }
     setText(result.text.slice(0, 2000));
@@ -142,6 +152,8 @@ function Studio() {
     setText('');
     setRecognitionMs(null);
     setRecognizer(undefined);
+    voiceEnergyRef.current = null;
+    setVoiceEnergy(null);
     setReviewing(false);
     setMetricsError('');
     setError('');
@@ -222,10 +234,10 @@ function Studio() {
     if (microphone.busy || simulatorMoving || (voiceSession.current && !reviewing)) return;
     if (reviewing && voiceSession.current) {
       if (!text.trim()) return;
-      void submitTurn(text, recognitionMs, voiceSession.current);
+      void submitTurn(text, recognitionMs, voiceSession.current, voiceEnergyRef.current);
       discardReview();
     } else {
-      void submitTurn(text, recognitionMs);
+      void submitTurn(text, recognitionMs, undefined, voiceEnergyRef.current);
     }
   }
 
@@ -233,9 +245,12 @@ function Studio() {
     setText('');
     setRecognitionMs(null);
     setReviewing(false);
+    voiceEnergyRef.current = null;
+    setVoiceEnergy(null);
   }
 
-  async function submitTurn(inputText: string, transcriptionMs: number | null, voiceTurn?: AudioContext) {
+  async function submitTurn(inputText: string, transcriptionMs: number | null, voiceTurn?: AudioContext,
+    recordedVoiceEnergy: number | null = voiceEnergyRef.current) {
     const message = inputText.trim();
     if (submitting.current) return;
     if (!message) {
@@ -259,6 +274,8 @@ function Studio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: message, condition, transcription_ms: transcriptionMs,
+          visual_cue: visualAffectRef.current,
+          voice_energy: recordedVoiceEnergy,
           ...(pilot ? { scenario_id: pilot.scenario.id } : {}),
           ...(session.current ? { session_id: session.current } : {}),
         }),
@@ -271,6 +288,8 @@ function Studio() {
         remember(pilot.scenario.id, pilot.condition, turn.session_id);
       }
       setMessages(previous => [...previous, { text: message, turn }]);
+      voiceEnergyRef.current = null;
+      setVoiceEnergy(null);
       if (voiceTurn) {
         if (voiceSession.current === voiceTurn) playback.play(turn, true, voice, voiceTarget(turn));
       } else if (liveView) {
@@ -410,7 +429,16 @@ function Studio() {
               {handsFree ? <button type="button" className="secondary" onClick={() => stopHandsFree()}>Stop hands-free</button>
                 : <>
                   <button type="button" className="secondary" disabled={!microphone.supported || pending || (microphone.busy && microphone.status !== 'recording')}
-                    onClick={() => { if (microphone.status === 'recording') microphone.stop(); else { playback.cancel(); setRecognitionMs(null); void microphone.start(); } }}>
+                    onClick={() => {
+                      if (microphone.status === 'recording') microphone.stop();
+                      else {
+                        playback.cancel();
+                        setRecognitionMs(null);
+                        voiceEnergyRef.current = null;
+                        setVoiceEnergy(null);
+                        void microphone.start();
+                      }
+                    }}>
                     {microphone.status === 'recording' ? 'Stop recording' : 'Record voice'}
                   </button>
                   {microphone.busy && <button type="button" className="secondary" onClick={microphone.cancel}>Cancel recording</button>}
@@ -426,6 +454,7 @@ function Studio() {
             </div>
             {microphone.error && <p className="error" role="alert">{microphone.error}</p>}
             <MediaSettings microphoneId={microphoneId} onMicrophoneChange={setMicrophoneId}
+              onVisualAffect={setVisualAffect}
               microphoneBusy={microphone.busy || handsFree} recording={microphone.status === 'recording'}
               disabled={Boolean(pilot || setupCheck)} />
             <form onSubmit={send}><input readOnly={microphone.busy || (handsFree && !reviewing)} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || (handsFree && !reviewing) || !text.trim()}>{pending ? 'Sending…' : reviewing ? 'Send transcript' : 'Send'}</button></form>
@@ -450,9 +479,14 @@ function Studio() {
           <div><dt>Interaction repair</dt><dd>{latest?.metrics.repair ? latest.previous_emotion + ' → ' + latest.interpretation.emotion : latest ? 'None' : '—'}</dd></div>
           <div><dt>Mock execution</dt><dd>{latest?.robot_event.status ?? '—'}</dd></div>
           <div><dt>Response latency</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
+          <div><dt>Visual expression cue</dt><dd>{latest?.signals.visual_cue
+            ? `${latest.signals.visual_cue.emotion} · score ${Math.round(latest.signals.visual_cue.score * 100)}%${latest.signals.visual_used ? ' · clarification' : ' · not used'}`
+            : '—'}</dd></div>
         </dl>
         <div className="media-metrics">
           <div><h3>Voice transcription</h3><p>{(recognitionMs ?? metrics?.transcription_ms) == null ? 'No recording transcribed' : (recognitionMs ?? metrics?.transcription_ms)?.toFixed(1) + ' ms · offline recognition' + (recognizer ? ' · ' + recognizer : '')}</p></div>
+          {(voiceEnergy ?? latest?.signals.voice_energy) != null && <div><h3>Voice level</h3>
+            <p>{(voiceEnergy ?? latest?.signals.voice_energy)?.toFixed(4)} RMS · not an emotion label</p></div>}
           {latest?.model && <div><h3>Dialogue model</h3><p>{latest.model} · {metrics?.dialogue_ms.toFixed(1)} ms</p>
             {metrics?.usage && <p>{metrics.usage.input_tokens} input tokens · {metrics.usage.output_tokens} output tokens</p>}
             {latest.provider === 'deterministic_fallback' && <p>Deterministic fallback used</p>}

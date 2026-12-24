@@ -11,7 +11,7 @@ type Job = {
   detection?: { source: MediaStreamAudioSourceNode; frame: number };
   abort: AbortController;
 };
-type Transcript = { text: string; audio_ms: number; transcription_ms: number; recognizer?: string };
+type Transcript = { text: string; audio_ms: number; transcription_ms: number; recognizer?: string; voice_energy: number };
 
 function stopDetection(job: Job) {
   if (!job.detection) return;

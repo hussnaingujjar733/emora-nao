@@ -193,6 +193,14 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Backend verification covered balanced arms, separate camera strata, different responses to named misreadings, persisted reload, duplicate rejection, playback failures, secure study access and the frozen pack checksum. Chromium exercised the complete eight-trial workflow with actual video playback, a reload between guesses, the timing preview and CSV download. The production Studio passed a 390 px layout smoke test using synthetic responses.
 - No participant data was collected. The default demo provider remained deterministic, and paid API requests were disabled.
 
+## Laptop multimodal input prototype
+
+- The backend suite passed 118 tests, including bounded visual-cue/voice-energy inputs, text-first policy, neutral clarification for a strong standalone C cue, unchanged A/B and scenario behavior, privacy-safe event storage and CSV/JSON signal exports.
+- TypeScript and the production frontend build passed. The existing main 3D bundle-size warning remains. `npm audit --audit-level=low` reported zero vulnerabilities.
+- Four Chromium checks passed for local device selection/track cleanup, late camera permission cleanup, face-cue fallback when the on-device runtime cannot load, and blendshape score discrimination. Test media used canvas and generated audio streams; no real laptop camera or microphone was validated.
+- The face model and runtime are fetched on first opt-in from pinned public asset URLs; frame inference remains browser-local. The model-enabled real-camera path, device consent/usability, facial cue accuracy, voice-prosody emotion modeling, and participant evaluation remain unverified. Voice RMS is only an acoustic level measurement, not an emotion classifier.
+- The complete 34-test browser suite had 28 passes and 6 failures before microphone recording began; those cases require the file-backed virtual microphone, which this runner did not provide. The external model/runtime hosts were also blocked from this environment, so only the explicit model-load fallback—not live face inference—was verified.
+
 ## Windows desktop launcher and local media
 
 - The backend suite passed 113 tests. The NAOqi tests use a fake SDK to check read-only calls, V5 and V6 profile selection, unrecognised or mixed revisions and the physical movement gate.

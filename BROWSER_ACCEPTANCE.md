@@ -17,7 +17,9 @@ Repeat on available Chrome, Firefox and Safari devices. The browser reports life
 1. Start Docker Desktop in Linux container mode. Double-click **Start EMORA Studio.cmd** and wait for the Studio browser window and **Live Webots camera**. With the default profile, the banner reads **DETERMINISTIC DEMO**.
 2. Open **Microphone and camera**. Grant the relevant permissions when starting a recording or preview. With a USB microphone plugged in, choose it and record a phrase while speaking into that device. Stop, confirm the expected transcript and repeat with **Default microphone**.
 3. Select a laptop or USB camera and choose **Show my camera**. Switch sources and verify the image changes. Close **Microphone and camera** and confirm the camera activity indicator turns off. Reopen the controls and start a fresh preview.
-4. Send a test message and save its session JSON URL. Run `& '.\Start EMORA Studio.cmd' -Stop` in PowerShell, reopen the launcher and confirm that the saved URL still returns the session. Use the same port for both launches.
+4. With the camera preview active, enable **Use local expression cues**. On first use, allow the pinned runtime and face model to download. Confirm a possible cue appears only when the model sees a strong expression, then send a neutral text turn and verify the robot asks a cautious clarification without an expressive gesture. Send a direct self-report such as “I feel sad” and verify the text remains authoritative. Turn analysis off and close the controls; confirm the camera indicator stops.
+5. With browser network tools, confirm camera frames are not uploaded; interaction requests may contain only the derived cue and score. Inspect the session export for cue/voice-energy summaries and verify it contains no image, video or raw audio. Block the model hosts and confirm preview, text and voice transcription still work.
+6. Send a test message and save its session JSON URL. Run `& '.\Start EMORA Studio.cmd' -Stop` in PowerShell, reopen the launcher and confirm that the saved URL still returns the session. Use the same port for both launches.
 
 ## Motion Studio on Windows
 

@@ -136,6 +136,7 @@ def research_router(store: EventStore) -> APIRouter:
         columns = ["kind", "condition", "model_pilot", "interaction_id", "run_id", "provider", "model",
                    "user_emotion", "previous_emotion", "robot_expression", "gesture_id", "clarification", "repair",
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
+                   "visual_cue", "visual_score", "visual_used", "voice_energy",
                    "mode", "outcome", "elapsed_ms", "speech_start_ms", "speech_end_ms", "speech_run_id",
                    "motion_profile", "queue_to_start_ms", "gesture_start_ms",
                    "gesture_end_ms", "expression_clip_id", "expression_clip_expression"]
@@ -145,7 +146,13 @@ def research_router(store: EventStore) -> APIRouter:
         turns = {entry["interaction_id"]: entry for entry in data["interactions"]}
         for entry in data["interactions"]:
             usage = entry["metrics"].get("usage") or {}
-            writer.writerow({**entry, **entry["metrics"], **usage, "kind": "interaction",
+            visual = entry.get("signals", {}).get("visual_cue") or {}
+            writer.writerow({**entry, **entry["metrics"], **usage,
+                             "visual_cue": visual.get("emotion"),
+                             "visual_score": visual.get("score"),
+                             "visual_used": entry.get("signals", {}).get("visual_used"),
+                             "voice_energy": entry.get("signals", {}).get("voice_energy"),
+                             "kind": "interaction",
                              "user_emotion": entry["interpretation"]["emotion"], "gesture_id": entry["gesture"]["id"]})
         for entry in data["playback"]:
             turn = turns[entry["interaction_id"]]

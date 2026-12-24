@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -29,6 +30,12 @@ from .store import EventStore
 logger = logging.getLogger(__name__)
 
 
+class VisualCue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    emotion: Literal["joy", "sadness", "anger", "surprise"]
+    score: float = Field(ge=0, le=1)
+
+
 class TurnInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     text: str = Field(min_length=1, max_length=2000)
@@ -37,6 +44,14 @@ class TurnInput(BaseModel):
     scenario_id: str | None = Field(default=None, max_length=80)
     model_pilot: bool | None = None
     transcription_ms: float | None = Field(default=None, ge=0, le=120000)
+    visual_cue: VisualCue | None = None
+    voice_energy: float | None = Field(default=None, ge=0, le=1)
+
+
+class ModalitySignals(BaseModel):
+    visual_cue: VisualCue | None = None
+    visual_used: bool = False
+    voice_energy: float | None = None
 
 
 class Metrics(BaseModel):
@@ -65,6 +80,7 @@ class TurnEvent(BaseModel):
     gesture: Gesture
     robot_event: RobotEvent
     metrics: Metrics
+    signals: ModalitySignals = Field(default_factory=ModalitySignals)
 
 
 class Turn(TurnEvent):
@@ -185,11 +201,24 @@ def create_app(
                 if step >= len(prompts) or payload.text != prompts[step]:
                     raise HTTPException(409, "Send the next scenario prompt exactly as shown.")
             previous = Emotion(last["interpretation"]["emotion"]) if last else None
+            signals = ModalitySignals(visual_cue=payload.visual_cue, voice_energy=payload.voice_energy)
             if condition == Condition.C:
                 interpretation = interpret(payload.text, previous)
                 # Preserve the frozen emotion labels of the original exam pilot.
                 if scenario_id == "exam-repair-v1" and interpretation.emotion == Emotion.RELIEF:
                     interpretation.emotion = Emotion.JOY
+                if (payload.visual_cue and payload.visual_cue.score >= 0.8
+                        and interpretation.emotion == Emotion.NEUTRAL
+                        and not interpretation.uncertain and not interpretation.correction
+                        and scenario_id is None):
+                    cue_text = {
+                        "joy": "I may be misreading your expression, but I noticed what could be a smile. How are you feeling?",
+                        "sadness": "I may be misreading your expression, but you look a little down. How are you feeling?",
+                        "anger": "I may be misreading your expression, but you look a little tense. How are you feeling?",
+                        "surprise": "I may be misreading your expression, but you look surprised. How are you feeling?",
+                    }[payload.visual_cue.emotion]
+                    interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True, clarification=cue_text)
+                    signals.visual_used = True
             else:
                 interpretation = Interpretation(emotion=Emotion.NEUTRAL)
             dialogue_started = perf_counter()
@@ -266,6 +295,7 @@ def create_app(
                 provider=provider, condition=condition, scenario_id=scenario_id, scenario_step=step,
                 model_pilot=model_pilot, model=configured_model, reply=reply, interpretation=interpretation,
                 previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
+                signals=signals,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
                                 repair=interpretation.correction, model_failed=model_failed, usage=usage,

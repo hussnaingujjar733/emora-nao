@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFaceAffect } from './useFaceAffect';
+import type { VisualAffect } from './faceAffect';
 
 type Props = {
   microphoneId: string;
   onMicrophoneChange: (id: string) => void;
+  onVisualAffect?: (cue: VisualAffect | null) => void;
   microphoneBusy: boolean;
   recording: boolean;
   disabled?: boolean;
@@ -21,7 +24,8 @@ function deviceOptions(devices: MediaDeviceInfo[], kind: 'audioinput' | 'videoin
   </>;
 }
 
-export function MediaSettings({ microphoneId, onMicrophoneChange, microphoneBusy, recording, disabled }: Props) {
+export function MediaSettings({ microphoneId, onMicrophoneChange, onVisualAffect,
+  microphoneBusy, recording, disabled }: Props) {
   const media = navigator.mediaDevices;
   const supported = window.isSecureContext && typeof media?.getUserMedia === 'function';
   const [open, setOpen] = useState(false);
@@ -29,8 +33,14 @@ export function MediaSettings({ microphoneId, onMicrophoneChange, microphoneBusy
   const [cameraId, setCameraId] = useState('');
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
+  const [analyzeExpression, setAnalyzeExpression] = useState(false);
   const [error, setError] = useState('');
   const video = useRef<HTMLVideoElement>(null);
+  const face = useFaceAffect(video.current, analyzeExpression && cameraReady && cameraOn);
+
+  useEffect(() => {
+    onVisualAffect?.(face.cue);
+  }, [face.cue, onVisualAffect]);
 
   useEffect(() => {
     if (!open || !supported || typeof media.enumerateDevices !== 'function') return;
@@ -80,7 +90,13 @@ export function MediaSettings({ microphoneId, onMicrophoneChange, microphoneBusy
       if (!active) return;
       const reason = failure instanceof DOMException ? failure.name : '';
       setError(reason === 'NotAllowedError' ? 'Camera permission was denied. Allow access in your browser and try again.'
-        : 'Could not open the camera. Check the connection or select the default camera.');
+        : reason === 'NotFoundError' ? 'No camera was found. Connect one or continue without camera cues.'
+        : reason === 'OverconstrainedError' ? 'The selected camera is unavailable. Choose another camera or use the default.'
+        : reason === 'NotReadableError' ? 'The camera is busy or unavailable to the browser. Close other camera apps and try again.'
+        : reason === 'NotSupportedError' ? 'This browser cannot open the selected camera format.'
+        : failure instanceof Error
+          ? `Could not open the camera (${failure.name}). Check the connection or select the default camera.`
+          : 'Could not open the camera. Check the connection or select the default camera.');
       setCameraOn(false);
     });
     return () => {
@@ -91,8 +107,12 @@ export function MediaSettings({ microphoneId, onMicrophoneChange, microphoneBusy
   }, [open, cameraOn, cameraId, supported, disabled, media]);
 
   useEffect(() => {
-    if (disabled) setCameraOn(false);
-  }, [disabled]);
+    if (disabled) {
+      setCameraOn(false);
+      setAnalyzeExpression(false);
+      onVisualAffect?.(null);
+    }
+  }, [disabled, onVisualAffect]);
 
   if (!supported) return null;
   return <details className="media-settings" onToggle={event => {
@@ -101,6 +121,8 @@ export function MediaSettings({ microphoneId, onMicrophoneChange, microphoneBusy
     if (!expanded) {
       setCameraOn(false);
       setCameraReady(false);
+      setAnalyzeExpression(false);
+      onVisualAffect?.(null);
     }
   }}>
     <summary>Microphone and camera</summary>
@@ -115,13 +137,36 @@ export function MediaSettings({ microphoneId, onMicrophoneChange, microphoneBusy
           {deviceOptions(devices, 'videoinput', cameraId, 'Camera')}
         </select></label>
         <button className="secondary" type="button" aria-pressed={cameraOn} disabled={disabled}
-          onClick={() => { setError(''); setCameraReady(false); setCameraOn(!cameraOn); }}>
+          onClick={() => {
+            setError('');
+            setCameraReady(false);
+            setCameraOn(!cameraOn);
+            if (cameraOn) {
+              setAnalyzeExpression(false);
+              onVisualAffect?.(null);
+            }
+          }}>
           {cameraOn ? 'Turn off my camera' : 'Show my camera'}
         </button>
       </div>
       {cameraOn && open && !disabled && <>
         <video ref={video} autoPlay playsInline muted aria-label="Local webcam preview" />
         <p role="status">{cameraReady ? 'Camera preview stays on this device.' : 'Opening camera…'}</p>
+        {cameraReady && <label className="camera-analysis">
+          <input type="checkbox" checked={analyzeExpression}
+            onChange={event => setAnalyzeExpression(event.target.checked)} />
+          Use local expression cues
+        </label>}
+        {analyzeExpression && <p className="camera-privacy">
+          Video frames are analyzed on this device and never uploaded or saved. Only a provisional cue and score
+          accompany a message. First use downloads the pinned analysis runtime and model.
+        </p>}
+        {analyzeExpression && face.status === 'loading' && <p role="status">Loading local expression model…</p>}
+        {analyzeExpression && face.status === 'ready' && <p role="status">
+          {face.cue ? `Possible ${face.cue.emotion} expression · score ${Math.round(face.cue.score * 100)}%`
+            : 'No clear expression cue · words take priority'}
+        </p>}
+        {face.error && <p role="alert" className="error">{face.error}</p>}
       </>}
       {error && <p role="alert" className="error">{error}</p>}
     </div>

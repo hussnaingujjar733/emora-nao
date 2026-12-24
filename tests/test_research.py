@@ -69,6 +69,7 @@ def test_metrics_persist_across_restart_and_export_without_transcript(tmp_path):
     with TestClient(create_app(db)) as client:
         turn = client.post("/api/interactions", json={
             "text": "I passed my exam", "transcription_ms": 42.5,
+            "visual_cue": {"emotion": "joy", "score": 0.91}, "voice_energy": 0.08,
         }).json()
         recording = {"run_id": str(uuid4()), "interaction_id": turn["interaction_id"],
                      "mode": "speech", "outcome": "cancelled", "elapsed_ms": 35,
@@ -84,9 +85,13 @@ def test_metrics_persist_across_restart_and_export_without_transcript(tmp_path):
         assert len(data["playback"]) == 1
         assert data["playback"][0]["gesture_start_ms"] == 20
         assert data["interactions"][0]["metrics"]["transcription_ms"] == 42.5
+        assert data["interactions"][0]["signals"]["visual_used"] is False
         assert "I passed my exam" not in response.text and "reply" not in data["interactions"][0]
         rows = list(csv.DictReader(io.StringIO(client.get(path + "/research?format=csv").text)))
         assert [row["kind"] for row in rows] == ["interaction", "playback"]
+        assert rows[0]["visual_cue"] == "joy"
+        assert rows[0]["visual_score"] == "0.91"
+        assert rows[0]["voice_energy"] == "0.08"
         assert rows[1]["outcome"] == "cancelled"
 
 

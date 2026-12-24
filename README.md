@@ -23,6 +23,8 @@ The launcher binds to localhost and saves session records in its Docker volume. 
 
 Use the [Windows device checklist](BROWSER_ACCEPTANCE.md#windows-desktop-launcher) on the target laptop. For physical lab setup, use the [NAOqi identity check](hardware/README.md).
 
+In **Microphone and camera**, enable **Use local expression cues** while the webcam preview is on. The first use downloads a pinned MediaPipe runtime and face-landmarker model; subsequent inference runs in the browser. Camera frames are never sent to the API or saved. Only a provisional expression label and blendshape score may accompany a turn. The label is a heuristic expression cue, not a calibrated emotion probability or a reliable reading of a person's feelings. A strong cue can prompt a neutral clarification in standalone Condition C only when text has no clear emotional statement; it never overrides explicit text, changes Conditions A/B or versioned scenarios, or triggers a gesture.
+
 ## Start the studio
 
 Use Python 3.12 and Node.js 22 or later. Install FFmpeg and put it on PATH to enable transcription. Run these commands from the repository root.
@@ -55,6 +57,8 @@ Try “Great, I failed my exam again” to see a clarification. “Read reply”
 Open the studio on localhost or HTTPS. Choose **Record voice**, grant permission, and choose **Stop recording**. Review or edit the English transcript before pressing **Send**. Cancelling discards the recording or pending transcript. The browser stops capture after 19 seconds. The API accepts up to 20 seconds and 2 MiB per recording.
 
 FFmpeg decodes supported recordings in memory. PocketSphinx uses the English model bundled with its Python package and needs no external API. The studio shows the latest processing latency and browser playback timeline. Completed, interrupted and failed playback runs are sent to the session's SQLite record. Exports are available through the dashboard after the first turn. Transcription timing is client-reported when a transcript is sent with a turn. Raw audio and transcripts are excluded from research exports. Direct navigation away can lose an in-flight browser measurement.
+
+The transcription response also includes normalized RMS voice energy for the recorded utterance. It is a basic acoustic level measurement, not an emotion label. Only this scalar and any opted-in webcam cue are retained with the interaction; raw audio and video are not stored.
 
 Use the [real-browser acceptance checklist](BROWSER_ACCEPTANCE.md) to verify device behavior.
 
