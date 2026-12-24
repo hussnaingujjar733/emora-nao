@@ -84,6 +84,25 @@ def test_lab_cli_reports_identity_and_disabled_movement(sdk, monkeypatch, capsys
     assert output["status"] == "connected"
     assert output["movement_enabled"] is False
     assert output["robot"]["model_type"] == "naoH25"
+    assert output["connection_profile"] == "nao_v5"
+
+
+@pytest.mark.parametrize(
+    ("model_type", "body", "head", "expected"),
+    [
+        ("naoH25", "VERSION_60", "VERSION_60", "nao_v6"),
+        ("naoH25", "VERSION_50", None, "nao_v5"),
+        ("naoH25", "VERSION_50", "VERSION_60", "unrecognized"),
+        ("naoH25", None, "VERSION_60", "unrecognized"),
+        ("naoH25", "VERSION_40", "VERSION_40", "unrecognized"),
+        ("pepper", "VERSION_60", "VERSION_60", "unrecognized"),
+    ],
+)
+def test_connection_profile_uses_robot_identity_and_conservatively_handles_unknowns(model_type, body, head, expected):
+    identity = naoqi.RobotIdentity(
+        robot_name="Lab", naoqi_version="2.8.6", model_type=model_type, body_version=body, head_version=head,
+    )
+    assert naoqi.connection_profile(identity) == expected
 
 
 def test_probe_reports_missing_sdk(tmp_path, monkeypatch):

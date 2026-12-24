@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -19,14 +20,21 @@ from .affect import Emotion, Expression, Interpretation, expression_for, interpr
 from .audio import Transcriber, audio_router
 from .dialogue import DemoProvider, DialogueProvider, repeats_user_statement
 from .evaluation import evaluation_router
-from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotEvent, validate_gesture
+from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotAdapterInfo, RobotEvent, validate_gesture
 from .local_model import LocalModelProvider
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
 from .research import SCENARIOS, SETUP_PROMPT, SETUP_SCENARIO_ID, Condition, research_router
+from .robot_adapters import build_robot_registry
 from .simulator import simulator_router
 from .store import EventStore
 
 logger = logging.getLogger(__name__)
+
+
+class VisualCue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    emotion: Literal["joy", "sadness", "anger", "surprise"]
+    score: float = Field(ge=0, le=1)
 
 
 class TurnInput(BaseModel):
@@ -37,6 +45,14 @@ class TurnInput(BaseModel):
     scenario_id: str | None = Field(default=None, max_length=80)
     model_pilot: bool | None = None
     transcription_ms: float | None = Field(default=None, ge=0, le=120000)
+    visual_cue: VisualCue | None = None
+    voice_energy: float | None = Field(default=None, ge=0, le=1)
+
+
+class ModalitySignals(BaseModel):
+    visual_cue: VisualCue | None = None
+    visual_used: bool = False
+    voice_energy: float | None = None
 
 
 class Metrics(BaseModel):
@@ -65,6 +81,7 @@ class TurnEvent(BaseModel):
     gesture: Gesture
     robot_event: RobotEvent
     metrics: Metrics
+    signals: ModalitySignals = Field(default_factory=ModalitySignals)
 
 
 class Turn(TurnEvent):
@@ -130,6 +147,13 @@ def create_app(
                                       Path(view_dir) if view_dir else None))
     dialogue = dialogue or DemoProvider()
     robot = robot or MockRobot()
+    adapter_registry = build_robot_registry()
+    active_adapter_info = getattr(robot, "info", None)
+    if isinstance(active_adapter_info, RobotAdapterInfo):
+        adapter_registry.register(robot)
+        active_adapter_id = active_adapter_info.id
+    else:
+        active_adapter_id = "mock"
     locks = [asyncio.Lock() for _ in range(64)]
     pilot_limit = int(os.getenv("EMORA_MODEL_PILOT_REQUEST_LIMIT", "0"))
     if pilot_limit < 0:
@@ -141,7 +165,29 @@ def create_app(
         with closing(store.connect()) as db:
             db.execute("SELECT id FROM interactions LIMIT 1").fetchone()
         return {"status": "ok", "provider": provider_name(app.state.model),
-                "robot": "mock"}
+                "robot": active_adapter_id,
+                "movement_enabled": getattr(getattr(robot, "info", None), "movement_enabled", False)}
+
+    @app.get("/api/robot/adapters")
+    def robot_adapters():
+        return [info.model_dump(mode="json") for info in adapter_registry.list()]
+
+    @app.get("/api/robot/status")
+    def robot_status():
+        return {
+            "active": active_adapter_id,
+            "adapters": [info.model_dump(mode="json") for info in adapter_registry.list()],
+        }
+
+    @app.post("/api/robot/stop", status_code=200)
+    def robot_stop():
+        stop = getattr(robot, "stop", None)
+        if stop is None:
+            raise HTTPException(503, "This robot adapter does not support cancellation.")
+        try:
+            return stop()
+        except RuntimeError as error:
+            raise HTTPException(503, str(error)) from None
 
     @app.get("/api/gestures", response_model=list[Gesture])
     def gestures():
@@ -185,11 +231,24 @@ def create_app(
                 if step >= len(prompts) or payload.text != prompts[step]:
                     raise HTTPException(409, "Send the next scenario prompt exactly as shown.")
             previous = Emotion(last["interpretation"]["emotion"]) if last else None
+            signals = ModalitySignals(visual_cue=payload.visual_cue, voice_energy=payload.voice_energy)
             if condition == Condition.C:
                 interpretation = interpret(payload.text, previous)
                 # Preserve the frozen emotion labels of the original exam pilot.
                 if scenario_id == "exam-repair-v1" and interpretation.emotion == Emotion.RELIEF:
                     interpretation.emotion = Emotion.JOY
+                if (payload.visual_cue and payload.visual_cue.score >= 0.8
+                        and interpretation.emotion == Emotion.NEUTRAL
+                        and not interpretation.uncertain and not interpretation.correction
+                        and scenario_id is None):
+                    cue_text = {
+                        "joy": "I may be misreading your expression, but I noticed what could be a smile. How are you feeling?",
+                        "sadness": "I may be misreading your expression, but you look a little down. How are you feeling?",
+                        "anger": "I may be misreading your expression, but you look a little tense. How are you feeling?",
+                        "surprise": "I may be misreading your expression, but you look surprised. How are you feeling?",
+                    }[payload.visual_cue.emotion]
+                    interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True, clarification=cue_text)
+                    signals.visual_used = True
             else:
                 interpretation = Interpretation(emotion=Emotion.NEUTRAL)
             dialogue_started = perf_counter()
@@ -260,12 +319,16 @@ def create_app(
                     raise ValueError("Unexpected gesture in robot event")
             except Exception:
                 logger.exception("Mock robot execution failed")
-                event = RobotEvent(gesture_id=gesture.id, status="failed")
+                adapter_kind = getattr(getattr(robot, "info", None), "kind", "mock")
+                if adapter_kind not in {"mock", "webots", "naoqi", "generic"}:
+                    adapter_kind = "mock"
+                event = RobotEvent(backend=adapter_kind, gesture_id=gesture.id, status="failed")
             turn = Turn(
                 interaction_id=uuid4(), session_id=payload.session_id, created_at=datetime.now(UTC),
                 provider=provider, condition=condition, scenario_id=scenario_id, scenario_step=step,
                 model_pilot=model_pilot, model=configured_model, reply=reply, interpretation=interpretation,
                 previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
+                signals=signals,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
                                 repair=interpretation.correction, model_failed=model_failed, usage=usage,

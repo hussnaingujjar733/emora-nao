@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -62,6 +63,7 @@ class Transcript(BaseModel):
     audio_ms: int
     transcription_ms: float
     recognizer: str
+    voice_energy: float
 
 
 def decode_audio(data: bytes, demuxer: str, ffmpeg: str) -> bytes:
@@ -145,8 +147,12 @@ def audio_router(transcriber: Transcriber | None = None) -> APIRouter:
             raise HTTPException(503, "Speech recognition is unavailable.") from None
         if not text:
             raise HTTPException(422, "No speech recognized. Try recording again.")
+        samples = array("h")
+        samples.frombytes(pcm)
+        voice_energy = math.sqrt(sum(sample * sample for sample in samples) / len(samples)) / 32768
         return Transcript(text=text, audio_ms=len(pcm) * 1000 // (2 * SAMPLE_RATE),
                           transcription_ms=round((perf_counter() - started) * 1000, 1),
-                          recognizer=getattr(used, "name", "Local recognizer"))
+                          recognizer=getattr(used, "name", "Local recognizer"),
+                          voice_energy=round(voice_energy, 4))
 
     return router

@@ -48,6 +48,10 @@ Condition C has distinct labels for anger, frustration, fear and relief. Direct 
 
 The standalone benchmark drives Condition C through Chromium against the local Qwen3 and Webots profile. A versioned set of 40 synthetic prompts balances five target robot expressions. The runner records interpretation, selected and completed gesture, clarification, repair and three separate timing clocks. Its CSV and JSON retain errors and model fallbacks. See [the benchmark guide](thesis/EMOTION_BENCHMARK.md) for the software results and validation limits.
 
+## Robot adapter framework
+
+EMORA now exposes a strict mock, Webots and future NAOqi/NAOqi physical adapter contract. The API reports registered adapters and movement gates. Webots retains its existing simulator queue, while the NAOqi adapter is read-only and physical movement remains disabled. Arbitrary joint commands are outside the adapter contract; any physical robot integration requires a vendor adapter, reviewed behaviors, supervision and an emergency-stop path.
+
 ## Physical NAO lab handoff
 
 The lab CLI plans a gesture from EMORA's existing registry and reads identity from an explicitly selected NAOqi endpoint. The SDK worker uses a separately selected interpreter. The Studio's simulation remains the verified movement backend. The lab robot check is pending. See the [handoff guide](hardware/README.md).
@@ -97,3 +101,11 @@ Condition C recognizes supported indirect expressions such as “I never saw tha
 The independent evaluation runner presents two silent NAO clips on every trial. Counterbalanced fixed and confusion-aware strategies select only frozen recordings. Trials save each guess and optionally confidence, survive browser reloads and flag media failures separately. The researcher view provides paired recovery differences, per-view summaries, confusion matrices and CSV/JSON exports. The bundled 16 clips use approved native Webots Joy and Concern previews with timing variants and two camera views. The separate timing preview muxes the same gesture and spoken line with two controlled offsets.
 
 The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
+
+## Windows desktop launcher and local media
+
+The launcher uses Docker Compose to start Webots on localhost, reuse an existing build and keep research sessions in a named volume. It waits for the simulator controller and camera frame before opening Studio. The default profile makes deterministic replies. The optional profile runs Qwen locally.
+
+Live Interaction and Motion Studio share microphone selection. The setup check uses the same choice. The webcam preview supports local cameras and stops streams when the controls close or a device changes. The physical NAO identity probe reports V5 and V6 profile matches and retains the movement gate. Windows device acceptance, a real lab SDK connection and physical gestures require the target equipment.
+
+Live Interaction can optionally run MediaPipe face-landmarker blendshape inference on the laptop and send only a derived expression cue and score, never a frame. In standalone Condition C, a strong cue with neutral text can trigger a neutral clarification; it cannot override text, affect A/B or scenario rehearsals, or cause a gesture. Voice recordings return a normalized RMS level alongside the offline transcript. These heuristic cues are not validated emotion recognition. Browser model-download failure leaves normal text, voice transcription and camera preview available. Software tests cover cue fusion, score gating, exports and voice-energy reporting; target-laptop accuracy and consent/usability checks remain pending.

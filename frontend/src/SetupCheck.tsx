@@ -16,7 +16,9 @@ function normalized(text: string) {
   return text.toLowerCase().replace(/[^a-z\s]/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
-export function SetupCheck({ voice, onClose }: { voice?: SpeechSynthesisVoice; onClose: () => void }) {
+export function SetupCheck({ voice, microphoneId, onClose }: {
+  voice?: SpeechSynthesisVoice; microphoneId: string; onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const [recordingChecked, setRecordingChecked] = useState(false);
@@ -32,7 +34,7 @@ export function SetupCheck({ voice, onClose }: { voice?: SpeechSynthesisVoice; o
     setRecordingChecked(true);
     setTranscript(result.text);
     void testPlayback();
-  }, 4500);
+  }, 4500, microphoneId);
 
   useEffect(() => {
     dialog.current?.showModal();

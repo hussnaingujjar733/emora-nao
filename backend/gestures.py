@@ -30,16 +30,49 @@ def validate_gesture(gesture_id: str, backend: str) -> Gesture:
 
 
 class RobotEvent(BaseModel):
-    backend: Literal["mock"] = "mock"
+    backend: Literal["mock", "webots", "naoqi", "generic"] = "mock"
     gesture_id: str
     status: Literal["executed", "failed"]
 
 
+class RobotCapabilities(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    motion: bool = False
+    speech: bool = False
+    camera: bool = False
+    stop: bool = False
+    gesture_ids: tuple[str, ...] = ()
+
+
+class RobotAdapterInfo(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    id: str
+    name: str
+    kind: Literal["mock", "webots", "naoqi", "generic"]
+    status: Literal["available", "connected", "not_configured", "disabled"]
+    movement_enabled: bool = False
+    physical_approved: bool = False
+    capabilities: RobotCapabilities
+
+
 class RobotAdapter(Protocol):
+    info: RobotAdapterInfo
     def execute(self, gesture_id: str) -> RobotEvent: ...
+    def stop(self) -> RobotEvent: ...
 
 
 class MockRobot:
+    info = RobotAdapterInfo(
+        id="mock",
+        name="Mock robot",
+        kind="mock",
+        status="available",
+        capabilities=RobotCapabilities(motion=True, gesture_ids=tuple(REGISTRY)),
+    )
+
     def execute(self, gesture_id: str) -> RobotEvent:
         gesture = validate_gesture(gesture_id, "mock")
         return RobotEvent(gesture_id=gesture.id, status="executed")
+
+    def stop(self) -> RobotEvent:
+        return RobotEvent(gesture_id="STOP", status="executed")

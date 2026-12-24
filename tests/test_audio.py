@@ -37,6 +37,7 @@ def test_transcribes_prerecorded_speech_with_offline_model(client):
     assert result["text"] == "i passed my exam"
     assert 500 < result["audio_ms"] < 5000
     assert result["transcription_ms"] > 0
+    assert 0 <= result["voice_energy"] <= 1
 
 
 @pytest.mark.parametrize("payload,mime,code,detail", [

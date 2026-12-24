@@ -11,7 +11,7 @@ type Job = {
   detection?: { source: MediaStreamAudioSourceNode; frame: number };
   abort: AbortController;
 };
-type Transcript = { text: string; audio_ms: number; transcription_ms: number; recognizer?: string };
+type Transcript = { text: string; audio_ms: number; transcription_ms: number; recognizer?: string; voice_energy: number };
 
 function stopDetection(job: Job) {
   if (!job.detection) return;
@@ -26,7 +26,9 @@ function release(job: Job) {
   job.stream?.getTracks().forEach(track => track.stop());
 }
 
-export function useMicrophone(onTranscript: (result: Transcript) => void, recordingLimitMs = 19000) {
+export function useMicrophone(
+  onTranscript: (result: Transcript) => void, recordingLimitMs = 19000, deviceId = '',
+) {
   const active = useRef<Job | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
@@ -123,7 +125,9 @@ export function useMicrophone(onTranscript: (result: Transcript) => void, record
     try {
       if (context?.state === 'suspended') await context.resume();
       if (active.current !== job) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
+      });
       job.stream = stream;
       if (active.current !== job) {
         release(job);
@@ -160,6 +164,8 @@ export function useMicrophone(onTranscript: (result: Transcript) => void, record
     } catch (failure) {
       const reason = failure instanceof DOMException ? failure.name : '';
       fail(job, reason === 'NotAllowedError' ? 'Microphone permission was denied. Allow access in your browser or type your message.'
+        : deviceId && (reason === 'NotFoundError' || reason === 'OverconstrainedError')
+          ? 'The selected microphone is unavailable. Select another microphone or use the default.'
         : reason === 'NotFoundError' ? 'No microphone was found. You can still type.'
         : 'Could not start recording. Check your microphone or type your message.');
     }

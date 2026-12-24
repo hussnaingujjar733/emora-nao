@@ -192,3 +192,25 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The researcher timing pair contained the same 48 decoded video frames in each version. The detected audio waveform onset differed by 600 ms. This verifies the encoded offset. User-device audible playback and perceived synchronization remain unverified.
 - Backend verification covered balanced arms, separate camera strata, different responses to named misreadings, persisted reload, duplicate rejection, playback failures, secure study access and the frozen pack checksum. Chromium exercised the complete eight-trial workflow with actual video playback, a reload between guesses, the timing preview and CSV download. The production Studio passed a 390 px layout smoke test using synthetic responses.
 - No participant data was collected. The default demo provider remained deterministic, and paid API requests were disabled.
+
+## Laptop multimodal input prototype
+
+- The backend suite passed 118 tests, including bounded visual-cue/voice-energy inputs, text-first policy, neutral clarification for a strong standalone C cue, unchanged A/B and scenario behavior, privacy-safe event storage and CSV/JSON signal exports.
+- TypeScript and the production frontend build passed. The existing main 3D bundle-size warning remains. `npm audit --audit-level=low` reported zero vulnerabilities.
+- Four Chromium checks passed for local device selection/track cleanup, late camera permission cleanup, face-cue fallback when the on-device runtime cannot load, and blendshape score discrimination. Test media used canvas and generated audio streams; no real laptop camera or microphone was validated.
+- The face model and runtime are fetched on first opt-in from pinned public asset URLs; frame inference remains browser-local. The model-enabled real-camera path, device consent/usability, facial cue accuracy, voice-prosody emotion modeling, and participant evaluation remain unverified. Voice RMS is only an acoustic level measurement, not an emotion classifier.
+- The complete 34-test browser suite had 28 passes and 6 failures before microphone recording began; those cases require the file-backed virtual microphone, which this runner did not provide. The external model/runtime hosts were also blocked from this environment, so only the explicit model-load fallback—not live face inference—was verified.
+
+## Robot adapter framework
+
+- The focused backend suite passed 64 tests, including adapter metadata, strict registry behavior, the NAOqi movement gate and existing interaction/policy regressions.
+- The complete backend suite passed 122 tests with the bundled FFmpeg test binary on `PATH`.
+- The frontend production build passed. The 3D bundle remains above 500 kB and retains the existing Vite warning.
+- Adapter inventory and stop behavior are exposed through the API. Only the mock adapter executes in the current backend; Webots remains on the simulator router and physical NAO movement remains disabled.
+
+## Windows desktop launcher and local media
+
+- The backend suite passed 113 tests. The NAOqi tests use a fake SDK to check read-only calls, V5 and V6 profile selection, unrecognised or mixed revisions and the physical movement gate.
+- The production frontend build passed with the existing bundle-size warning. All 32 Chromium tests passed in a serial run. The media tests check device constraints, webcam switching and release, and cleanup when camera permission arrives after cancellation. They use virtual devices.
+- Docker Compose configuration resolved both profiles, loopback-only ports and a named session volume. PowerShell 7 on Linux exercised build and reuse selection, stop, and both readiness URLs using a Docker command shim and real native Webots endpoints. A native Webots run completed six B/C jobs. A saved test session was still readable after restarting on the local Qwen profile, which served a local model reply and rendered the live Studio in Chromium.
+- The fresh image build on the Cloud machine failed because the Docker storage ran out of disk space. The desktop CI workflow builds the default image and checks the named volume by recreating the container. Windows Docker Desktop, real microphone and webcam selection, audible output and a physical NAO remain target-device checks. Paid APIs were disabled.

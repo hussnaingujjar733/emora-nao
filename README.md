@@ -2,6 +2,29 @@
 
 A browser-based research platform in development for uncertainty-aware emotional adaptation and conversational repair. The current studio supports text and voice dialogue with an original generic 3D humanoid, a mock robot adapter, and per-session SQLite telemetry.
 
+## Start the Windows desktop launcher
+
+1. Start Docker Desktop with Linux containers enabled.
+2. Double-click **Start EMORA Studio.cmd** in the repository folder. The first launch builds the Webots image. The launcher waits for the live NAO camera and opens [Studio on this PC](http://127.0.0.1:7860/).
+3. Open **Microphone and camera** in **Live interaction** to select your laptop or USB devices. **Show my camera** opens a local preview. Closing the controls stops the camera.
+
+The launcher binds to localhost and saves session records in its Docker volume. It uses deterministic dialogue by default. From a PowerShell terminal in the repository folder:
+
+```powershell
+# Optional local Qwen model. The first build also downloads the model.
+& '.\Start EMORA Studio.cmd' -LocalModel
+# Rebuild after a source update. Add -LocalModel to rebuild that profile.
+& '.\Start EMORA Studio.cmd' -Rebuild
+# Use a different local port if 7860 is occupied.
+& '.\Start EMORA Studio.cmd' -Port 7861
+# Stop the desktop container and retain saved sessions.
+& '.\Start EMORA Studio.cmd' -Stop
+```
+
+Use the [Windows device checklist](BROWSER_ACCEPTANCE.md#windows-desktop-launcher) on the target laptop. For physical lab setup, use the [NAOqi identity check](hardware/README.md).
+
+In **Microphone and camera**, enable **Use local expression cues** while the webcam preview is on. The first use downloads a pinned MediaPipe runtime and face-landmarker model; subsequent inference runs in the browser. Camera frames are never sent to the API or saved. Only a provisional expression label and blendshape score may accompany a turn. The label is a heuristic expression cue, not a calibrated emotion probability or a reliable reading of a person's feelings. A strong cue can prompt a neutral clarification in standalone Condition C only when text has no clear emotional statement; it never overrides explicit text, changes Conditions A/B or versioned scenarios, or triggers a gesture.
+
 ## Start the studio
 
 Use Python 3.12 and Node.js 22 or later. Install FFmpeg and put it on PATH to enable transcription. Run these commands from the repository root.
@@ -34,6 +57,8 @@ Try “Great, I failed my exam again” to see a clarification. “Read reply”
 Open the studio on localhost or HTTPS. Choose **Record voice**, grant permission, and choose **Stop recording**. Review or edit the English transcript before pressing **Send**. Cancelling discards the recording or pending transcript. The browser stops capture after 19 seconds. The API accepts up to 20 seconds and 2 MiB per recording.
 
 FFmpeg decodes supported recordings in memory. PocketSphinx uses the English model bundled with its Python package and needs no external API. The studio shows the latest processing latency and browser playback timeline. Completed, interrupted and failed playback runs are sent to the session's SQLite record. Exports are available through the dashboard after the first turn. Transcription timing is client-reported when a transcript is sent with a turn. Raw audio and transcripts are excluded from research exports. Direct navigation away can lose an in-flight browser measurement.
+
+The transcription response also includes normalized RMS voice energy for the recorded utterance. It is a basic acoustic level measurement, not an emotion label. Only this scalar and any opted-in webcam cue are retained with the interaction; raw audio and video are not stored.
 
 Use the [real-browser acceptance checklist](BROWSER_ACCEPTANCE.md) to verify device behavior.
 

@@ -69,6 +69,66 @@ def test_separate_sessions_and_clarification(client):
     assert uncertain["gesture"]["id"] == "NEUTRAL_01"
 
 
+def test_clear_visual_expression_only_triggers_a_cautious_clarification(client):
+    turn = client.post("/api/interactions", json={
+        "text": "Hello there.",
+        "visual_cue": {"emotion": "joy", "score": 0.91},
+        "voice_energy": 0.08,
+    }).json()
+
+    assert turn["interpretation"]["emotion"] == "neutral"
+    assert turn["interpretation"]["uncertain"] is True
+    assert "may be misreading" in turn["reply"]
+    assert turn["gesture"]["id"] == "NEUTRAL_01"
+    assert turn["signals"] == {
+        "visual_cue": {"emotion": "joy", "score": 0.91},
+        "visual_used": True,
+        "voice_energy": 0.08,
+    }
+    events = client.get(f"/api/sessions/{turn['session_id']}/events").json()
+    assert "reply" not in events[0] and "text" not in events[0]
+
+
+def test_text_self_report_and_ambiguous_input_take_priority_over_visual_cues(client):
+    explicit = client.post("/api/interactions", json={
+        "text": "I feel sad.",
+        "visual_cue": {"emotion": "joy", "score": 0.99},
+    }).json()
+    assert explicit["interpretation"]["emotion"] == "sadness"
+    assert not explicit["signals"]["visual_used"]
+
+    ambiguous = client.post("/api/interactions", json={
+        "text": "I'm happy but worried.",
+        "visual_cue": {"emotion": "joy", "score": 0.99},
+    }).json()
+    assert ambiguous["interpretation"]["uncertain"]
+    assert "expression" not in ambiguous["reply"]
+    assert not ambiguous["signals"]["visual_used"]
+
+
+@pytest.mark.parametrize("condition", ["A", "B"])
+def test_visual_cues_do_not_change_fixed_conditions(client, condition):
+    turn = client.post("/api/interactions", json={
+        "text": "Hello there.",
+        "condition": condition,
+        "visual_cue": {"emotion": "joy", "score": 1},
+    }).json()
+    assert turn["gesture"]["id"] == "NEUTRAL_01"
+    assert not turn["signals"]["visual_used"]
+
+
+def test_invalid_multimodal_input_is_rejected(client):
+    assert client.post("/api/interactions", json={
+        "text": "hello", "visual_cue": {"emotion": "fear", "score": 0.9},
+    }).status_code == 422
+    assert client.post("/api/interactions", json={
+        "text": "hello", "visual_cue": {"emotion": "joy", "score": 1.1},
+    }).status_code == 422
+    assert client.post("/api/interactions", json={
+        "text": "hello", "voice_energy": 1.1,
+    }).status_code == 422
+
+
 @pytest.mark.parametrize("text,emotion,uncertain", [
     ("Hello there", Emotion.NEUTRAL, False),
     ("I am not happy.", Emotion.NEUTRAL, True),
