@@ -64,6 +64,10 @@ Studio can orbit, tilt and zoom the separate camera observer in the Webots NAO V
 
 The installer now obtains a fresh Docker Hub token for each pinned Qwen asset and retries once after an authorization error. The Docker build caches verified downloads and retries interrupted Webots transfers over HTTP/1.1. The Windows build that reported HTTP 401 still needs a successful rerun on the affected PC.
 
+## CPU VM local-model defaults
+
+The Webots/Qwen Docker target defaults llama.cpp to a 2048-token context, two CPU threads, and smaller 128/64 batch sizes. `EMORA_LLM_CTX_SIZE` and `EMORA_LLM_THREADS` can override these settings at container runtime. A 1024-token context is the documented fallback for memory-constrained hosts. Azure VM startup and memory use remain unverified.
+
 ## Motion Studio and controller-confirmed Stop
 
 The Webots view retains its last decoded image during a frame outage and shows when it is reconnecting. The controller checks for cancellation during a clip and reports its settled outcome. Restricted local tests observed gesture start within 111–121 ms of instrumented speech start across five loops. Perceived synchronization and Windows performance still require the device checklist.

@@ -26,6 +26,25 @@ def require_free(port):
             raise RuntimeError(f"Port {port} is already in use. Close the other Studio instance first.") from error
 
 
+def positive_env_int(name, default):
+    value = os.getenv(name, str(default))
+    if not value.isascii() or not value.isdecimal() or int(value) < 1:
+        raise RuntimeError(f"{name} must be a positive integer.")
+    return int(value)
+
+
+def local_model_command(llama, model, alias, port, context_size, threads):
+    return [
+        llama, "--model", str(model.resolve()),
+        "--alias", alias,
+        "--host", "127.0.0.1", "--port", str(port),
+        "--ctx-size", str(context_size),
+        "--threads", str(threads), "--threads-batch", str(threads),
+        "--batch-size", "128", "--ubatch-size", "64",
+        "--parallel", "1", "--reasoning", "off", "--no-webui",
+    ]
+
+
 def ready(url, children, timeout):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -132,11 +151,14 @@ def main():
             require_free(3000)
         if args.local_model:
             require_free(args.local_model_port)
-            start("Local model", [llama, "--model", str(args.local_model.resolve()),
-                                  "--alias", settings["EMORA_LOCAL_MODEL_ID"],
-                                  "--host", "127.0.0.1", "--port", str(args.local_model_port),
-                                  "--ctx-size", "4096", "--threads", "2", "--threads-batch", "2",
-                                  "--parallel", "1", "--reasoning", "off", "--no-webui"])
+            context_size = positive_env_int("EMORA_LLM_CTX_SIZE", 2048)
+            threads = positive_env_int("EMORA_LLM_THREADS", 2)
+            print(f"Local model memory settings: context={context_size}, threads={threads}, "
+                  "batch=128, ubatch=64", flush=True)
+            start("Local model", local_model_command(
+                llama, args.local_model, settings["EMORA_LOCAL_MODEL_ID"],
+                args.local_model_port, context_size, threads,
+            ))
             ready(f"http://127.0.0.1:{args.local_model_port}/v1/models", children, 60)
         host = "0.0.0.0" if args.serve else "127.0.0.1"
         start("Backend", [sys.executable, "-m", "uvicorn", "backend.main:create_app", "--factory",
