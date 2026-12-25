@@ -220,3 +220,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Nine launcher tests passed for default and overridden context/thread settings, invalid environment values, CPU-only arguments and reduced batch sizes.
 - The full backend suite passed with 131 tests.
 - The desktop Docker image built and started successfully. The persisted session remained available after container recreation. The local-model image and Azure VM startup were not run in this environment.
+
+## Thesis draft and evaluation clip playback
+
+- Three focused Chromium tests passed for failed-clip reporting, recovery after a transient media request failure, and guidance when VP9/WebM playback is unsupported.
+- The frontend TypeScript check and production Vite build passed. The existing large-bundle warning remains.
+- `git diff --check` passed. Actual playback on the user's browser and device remains unverified.

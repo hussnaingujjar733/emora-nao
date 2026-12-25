@@ -1,0 +1,57 @@
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[a4paper,left=30mm,right=25mm,top=25mm,bottom=25mm]{geometry}
+\usepackage{fontspec}
+\usepackage{setspace}
+\usepackage{hyperref}
+\usepackage[pipeTables,tableCaptions]{markdown}
+
+\setmainfont{Latin Modern Roman}
+\onehalfspacing
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue,
+  pdftitle={EMORA-NAO 2.0: A Privacy-Aware Multimodal HRI Prototype},
+  pdfauthor={[Student name]}
+}
+
+\markdownSetup{
+  renderers = {
+    headingOne = {\chapter{#1}},
+    headingTwo = {\section{#1}},
+    headingThree = {\subsection{#1}}
+  }
+}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\Large ESILV Paris\par}
+  \vspace{1.2cm}
+  {\large [Department / programme]\par}
+  \vspace{2.8cm}
+  {\Huge\bfseries EMORA-NAO 2.0\par}
+  \vspace{0.6cm}
+  {\LARGE A Privacy-Aware Multimodal Human-Robot Interaction Prototype with Webots Simulation\par}
+  \vspace{1.8cm}
+  {\Large Thesis manuscript draft\par}
+  \vfill
+  \begin{tabular}{rl}
+    Author: & [Student name] \\
+    Supervisor: & [Supervisor name] \\
+    Programme: & [Degree programme] \\
+    Submission date: & [Date]
+  \end{tabular}
+  \vspace{1.5cm}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\markdownInput{THESIS_BODY.md}
+
+\end{document}
