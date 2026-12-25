@@ -218,4 +218,5 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 ## CPU VM local-model defaults
 
 - Nine launcher tests passed for default and overridden context/thread settings, invalid environment values, CPU-only arguments and reduced batch sizes.
-- `git diff --check` passed. A Docker image rebuild and Azure VM startup were not run in this environment.
+- The full backend suite passed with 131 tests.
+- The desktop Docker image built and started successfully. The persisted session remained available after container recreation. The local-model image and Azure VM startup were not run in this environment.

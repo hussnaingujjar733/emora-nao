@@ -120,7 +120,7 @@ def main():
         reader, writer = os.pipe()
         try:
             try:
-                start("Virtual display", [xvfb, "-displayfd", str(writer), "-screen", "0",
+                start("Virtual display", [xvfb, "-displayfd", str(writer), "+extension", "GLX", "+render", "-screen", "0",
                                           "1024x768x24", "-noreset", "-nolisten", "tcp"], pass_fds=(writer,))
             finally:
                 os.close(writer)
@@ -151,7 +151,7 @@ def main():
             require_free(3000)
         if args.local_model:
             require_free(args.local_model_port)
-            context_size = positive_env_int("EMORA_LLM_CTX_SIZE", 2048)
+            context_size = positive_env_int("EMORA_LLM_CTX_SIZE", 1024)
             threads = positive_env_int("EMORA_LLM_THREADS", 2)
             print(f"Local model memory settings: context={context_size}, threads={threads}, "
                   "batch=128, ubatch=64", flush=True)
@@ -173,7 +173,7 @@ def main():
             start_display()
         webots_args = [str(webots), "--batch", "--mode=realtime", "--stdout", "--stderr"]
         if args.serve and args.virtual_display:
-            webots_args.extend(["--no-rendering", "--minimize"])
+            webots_args.extend(["--minimize"])
         start("Webots", [*webots_args, str(world)])
         if args.serve:
             ready(api_url + "/api/simulator/ready", children, 60)

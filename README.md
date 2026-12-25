@@ -80,7 +80,7 @@ Explicitly authorize any paid requests before setting `EMORA_ENABLE_PAID_API=1`.
 
 ### Real model inference without paid API calls
 
-Run the optional `webots-local-model` Docker target on a Linux x86-64 Docker machine or in a personal Codespace with sufficient available quota. It runs Qwen3 0.6B CPU inference, the Webots NAO V5 and Studio in one container. The model endpoint binds only to loopback. The build downloads about 0.5 GB of pinned weights and runner files in addition to the Webots image. Use at least two CPU cores for interactive testing. The local runner defaults to a 2048-token context, two CPU threads, 128-token batch and 64-token micro-batch. Override the context and thread count with `EMORA_LLM_CTX_SIZE` and `EMORA_LLM_THREADS`; on a memory-constrained VM, try context 1024 if the default still fails to start.
+Run the optional `webots-local-model` Docker target on a Linux x86-64 Docker machine or in a personal Codespace with sufficient available quota. It runs Qwen3 0.6B CPU inference, the Webots NAO V5 and Studio in one container. The model endpoint binds only to loopback. The build downloads about 0.5 GB of pinned weights and runner files in addition to the Webots image. Use at least two CPU cores for interactive testing. The local runner defaults to a 1024-token context, two CPU threads, 128-token batch and 64-token micro-batch. Override the context and thread count with `EMORA_LLM_CTX_SIZE` and `EMORA_LLM_THREADS` when the host has additional memory or CPU capacity.
 
 ```sh
 docker build --platform linux/amd64 --build-arg EMORA_BUILD_TARGET=webots-local-model -t emora-nao-local . && \

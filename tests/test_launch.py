@@ -8,8 +8,8 @@ from simulation.launch import local_model_command, positive_env_int
 @pytest.mark.parametrize(
     ("name", "default", "configured", "expected"),
     [
-        ("EMORA_LLM_CTX_SIZE", 2048, None, 2048),
-        ("EMORA_LLM_CTX_SIZE", 2048, "1024", 1024),
+        ("EMORA_LLM_CTX_SIZE", 1024, None, 1024),
+        ("EMORA_LLM_CTX_SIZE", 1024, "2048", 2048),
         ("EMORA_LLM_THREADS", 2, "1", 1),
     ],
 )
@@ -27,16 +27,16 @@ def test_positive_env_int_rejects_invalid_values(monkeypatch, value):
     monkeypatch.setenv("EMORA_LLM_CTX_SIZE", value)
 
     with pytest.raises(RuntimeError, match="positive integer"):
-        positive_env_int("EMORA_LLM_CTX_SIZE", 2048)
+        positive_env_int("EMORA_LLM_CTX_SIZE", 1024)
 
 
 def test_local_model_command_uses_cpu_memory_safe_settings(tmp_path):
     model = tmp_path / "qwen.gguf"
     model.touch()
 
-    command = local_model_command("llama-server", model, "qwen", 9091, 2048, 2)
+    command = local_model_command("llama-server", model, "qwen", 9091, 1024, 2)
 
-    assert command[command.index("--ctx-size") + 1] == "2048"
+    assert command[command.index("--ctx-size") + 1] == "1024"
     assert command[command.index("--threads") + 1] == "2"
     assert command[command.index("--threads-batch") + 1] == "2"
     assert command[command.index("--batch-size") + 1] == "128"

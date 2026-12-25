@@ -70,7 +70,7 @@ The installer now obtains a fresh Docker Hub token for each pinned Qwen asset an
 
 ## CPU VM local-model defaults
 
-The Webots/Qwen Docker target defaults llama.cpp to a 2048-token context, two CPU threads, and smaller 128/64 batch sizes. `EMORA_LLM_CTX_SIZE` and `EMORA_LLM_THREADS` can override these settings at container runtime. A 1024-token context is the documented fallback for memory-constrained hosts. Azure VM startup and memory use remain unverified.
+The Webots/Qwen Docker target defaults llama.cpp to a 1024-token context, two CPU threads, and smaller 128/64 batch sizes. `EMORA_LLM_CTX_SIZE` and `EMORA_LLM_THREADS` can override these settings at container runtime. Azure VM startup and memory use remain unverified.
 
 ## Motion Studio and controller-confirmed Stop
 
