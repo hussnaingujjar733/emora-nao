@@ -102,9 +102,15 @@ Condition C recognizes supported indirect expressions such as “I never saw tha
 
 ## Emotion Evaluation Studio
 
-The independent evaluation runner presents two silent NAO clips on every trial. Counterbalanced fixed and confusion-aware strategies select only frozen recordings. Trials save each guess and optionally confidence, survive browser reloads and flag media failures separately. The researcher view provides paired recovery differences, per-view summaries, confusion matrices and CSV/JSON exports. The bundled 16 clips use approved native Webots Joy and Concern previews with timing variants and two camera views. The separate timing preview muxes the same gesture and spoken line with two controlled offsets.
+The independent evaluation runner presents two silent NAO clips on every trial. Counterbalanced fixed and confusion-aware strategies select only frozen recordings. Trials save each guess and optionally confidence, survive browser reloads and flag media failures separately. Playback errors now distinguish decode/format failures from network failures, identify possible unsupported VP9/WebM playback, and allow retry. The researcher view provides paired recovery differences, per-view summaries, confusion matrices and CSV/JSON exports. The bundled 16 clips use approved native Webots Joy and Concern previews with timing variants and two camera views. The separate timing preview muxes the same gesture and spoken line with two controlled offsets.
 
 The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
+
+## Thesis manuscript draft
+
+`thesis/THESIS_DRAFT.md` provides a complete first-pass academic manuscript structure for the multimodal HRI prototype and Webots simulation scope, including literature review, research questions, engineering hypotheses, methodology, software-only results, discussion, limitations, references and appendices. It explicitly does not claim participant outcomes or physical NAO validation. Institutional formatting, supervisor review, source-record verification and any ethics-approved human study are still required before submission.
+
+A provisional A4/12pt/1.5-spacing Overleaf project is available in `thesis/overleaf/`; it names ESILV Paris but is not verified or endorsed as the school's official format. Confirm the ESILV handbook/template before final submission.
 
 ## Windows desktop launcher and local media
 

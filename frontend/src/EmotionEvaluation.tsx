@@ -55,8 +55,27 @@ function TrialStep({ trial, busy, onObserve }: {
   const [playing, setPlaying] = useState(false);
   const [watched, setWatched] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failureReason, setFailureReason] = useState('');
+  const [supportsVp9, setSupportsVp9] = useState(true);
   const [guess, setGuess] = useState('');
   const [confidence, setConfidence] = useState('');
+
+  useEffect(() => {
+    const media = clip.current;
+    if (media) setSupportsVp9(media.canPlayType('video/webm; codecs="vp9"') !== '');
+  }, [trial.media]);
+
+  function reportPlaybackError() {
+    const code = clip.current?.error?.code;
+    setFailureReason(code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+      ? 'This browser could not decode the VP9/WebM clip. Try a current Chrome or Firefox browser.'
+      : code === MediaError.MEDIA_ERR_NETWORK
+        ? 'The clip could not load from the server. Check the connection and retry.'
+        : 'The clip could not play. Retry it, or report the playback problem.');
+    setFailed(true);
+    setWatched(false);
+    setPlaying(false);
+  }
 
   async function toggleClip() {
     const media = clip.current;
@@ -67,6 +86,10 @@ function TrialStep({ trial, busy, onObserve }: {
     }
     if (failed) {
       setFailed(false);
+      setFailureReason('');
+      setWatched(false);
+      media.pause();
+      media.currentTime = 0;
       media.load();
     }
     if (media.ended) media.currentTime = 0;
@@ -74,7 +97,7 @@ function TrialStep({ trial, busy, onObserve }: {
     try {
       await media.play();
     } catch (failure) {
-      if (!(failure instanceof DOMException && failure.name === 'AbortError')) setFailed(true);
+      if (!(failure instanceof DOMException && failure.name === 'AbortError')) reportPlaybackError();
     }
   }
 
@@ -83,7 +106,7 @@ function TrialStep({ trial, busy, onObserve }: {
       <video aria-label="Simulated NAO gesture" ref={clip} src={trial.media} playsInline muted preload="metadata"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onEnded={() => { setWatched(true); setPlaying(false); }}
-        onError={() => { setFailed(true); setWatched(false); setPlaying(false); }} />
+        onError={reportPlaybackError} />
       <div className="evaluation-player-actions">
         <button type="button" className="send" disabled={busy} onClick={() => void toggleClip()}>
           {playing ? 'Pause clip' : failed ? 'Retry clip' : watched ? 'Replay clip' : 'Play clip'}
@@ -91,7 +114,10 @@ function TrialStep({ trial, busy, onObserve }: {
         <button type="button" className="secondary" disabled={busy}
           onClick={() => onObserve({ playback_failed: true })}>Report playback problem</button>
       </div>
-      {failed && <p role="status">The clip could not play. Retry it or report the playback problem.</p>}
+      {!supportsVp9 && <p role="status">
+        This browser may not support the VP9/WebM clip format. Try a current Chrome or Firefox browser.
+      </p>}
+      {failed && <p role="status">{failureReason || 'The clip could not play. Retry it or report the playback problem.'}</p>}
     </section>
     <form className="panel evaluation-answers" onSubmit={event => {
       event.preventDefault();

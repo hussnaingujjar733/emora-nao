@@ -71,6 +71,40 @@ test('flags a failed clip separately and advances without scoring a guess', asyn
   expect(row).toMatchObject({ failed_stage: 1, first_answer: null, second_answer: null });
 });
 
+test('recovers from a transient clip request failure when retrying', async ({ page }) => {
+  const started = await page.request.post('/api/evaluation/runs');
+  const trial = await started.json();
+  let firstRequest = true;
+  await page.route('**/api/evaluation/runs/*/media/*', async route => {
+    if (firstRequest) {
+      firstRequest = false;
+      await route.fulfill({ status: 503 });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto('/?evaluate=' + trial.id);
+
+  const video = page.getByLabel('Simulated NAO gesture');
+  await expect(page.getByRole('button', { name: 'Retry clip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry clip' }).click();
+  await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(640);
+  await expect(page.getByRole('radio', { name: 'Neutral' })).toBeEnabled();
+});
+
+test('explains when the browser does not report VP9/WebM support', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type: string) {
+      return type.includes('vp9') ? '' : original.call(this, type);
+    };
+  });
+  const started = await page.request.post('/api/evaluation/runs');
+  const trial = await started.json();
+  await page.goto('/?evaluate=' + trial.id);
+  await expect(page.getByText(/may not support the VP9\/WebM clip format/)).toBeVisible();
+});
+
 test('opens the two controlled speech timing videos from the researcher view', async ({ page }) => {
   await page.goto('/?evaluate=research');
   await page.getByText('Speech timing preview', { exact: true }).click();
