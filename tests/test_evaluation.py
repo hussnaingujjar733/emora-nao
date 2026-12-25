@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import logging
 import shutil
 from pathlib import Path
 
@@ -43,6 +44,30 @@ def test_blind_trial_restart_media_and_duplicate_submission(tmp_path):
         report = restarted.get(ROOT + "/research").json()
         assert report["summary"]["playback_failures"] == 1
         assert sum(metrics["eligible"] for metrics in report["summary"]["strategies"].values()) == 0
+
+
+def test_missing_media_is_logged_and_returns_404(tmp_path, monkeypatch, caplog):
+    folder = tmp_path / "private"
+    shutil.copytree(PACK, folder)
+    manifest_path = folder / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["purpose"] = "study"
+    manifest["version"] = "missing-media-test-v1"
+    manifest_path.write_text(json.dumps(manifest))
+    monkeypatch.setenv("EMORA_EVALUATION_STUDY_MANIFEST", str(manifest_path))
+    monkeypatch.setenv("EMORA_EVALUATION_STUDY_KEY", "test-operator-key-123456789")
+
+    with TestClient(create_app(tmp_path / "missing-media.sqlite3")) as client:
+        trial = client.post(ROOT + "/runs?mode=study",
+                            headers={"X-Emora-Study-Key": "test-operator-key-123456789"}).json()
+        media_path = folder / f"{trial['media'].rsplit('/', 1)[1]}.webm"
+        media_path.unlink()
+        with caplog.at_level(logging.ERROR, logger="backend.evaluation"):
+            response = client.get(trial["media"])
+
+    assert response.status_code == 404
+    assert "Evaluation clip missing while serving" in caplog.text
+    assert str(media_path) in caplog.text
 
 
 def test_counterbalanced_repairs_and_research_exports(tmp_path):

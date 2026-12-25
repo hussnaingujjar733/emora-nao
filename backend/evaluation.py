@@ -2,6 +2,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import os
 from collections import defaultdict
 from contextlib import closing
@@ -19,6 +20,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .store import EventStore
+
+logger = logging.getLogger(__name__)
 
 Choice = Literal["joy", "concern", "surprise", "excitement", "sadness", "neutral", "unclear"]
 Mode = Literal["rehearsal", "study"]
@@ -94,9 +97,29 @@ class Pack:
             raise ValueError("The evaluation pack purpose does not match the requested mode.")
         for clip_id, clip in manifest.clips.items():
             media = path.parent / f"{clip_id}.webm"
-            with media.open("rb") as source:
-                if hashlib.file_digest(source, "sha256").hexdigest() != clip.sha256:
-                    raise ValueError(f"Media checksum mismatch for evaluation clip {clip_id}.")
+            try:
+                size = media.stat().st_size
+            except FileNotFoundError as error:
+                logger.exception("Evaluation clip missing during pack load: version=%s clip_id=%s path=%s",
+                                 manifest.version, clip_id, media)
+                raise ValueError(f"Missing media for evaluation clip {clip_id}: {media}") from error
+            if size == 0:
+                logger.error("Evaluation clip is empty during pack load: version=%s clip_id=%s path=%s",
+                             manifest.version, clip_id, media)
+                raise ValueError(f"Empty media for evaluation clip {clip_id}: {media}")
+            try:
+                with media.open("rb") as source:
+                    checksum = hashlib.file_digest(source, "sha256").hexdigest()
+            except OSError:
+                logger.exception("Unable to read evaluation clip during pack load: version=%s clip_id=%s path=%s",
+                                 manifest.version, clip_id, media)
+                raise
+            if checksum != clip.sha256:
+                logger.error("Evaluation clip checksum mismatch during pack load: version=%s clip_id=%s path=%s",
+                             manifest.version, clip_id, media)
+                raise ValueError(f"Media checksum mismatch for evaluation clip {clip_id}.")
+        logger.info("Loaded evaluation pack: version=%s purpose=%s clips=%s media_dir=%s",
+                    manifest.version, manifest.purpose, len(manifest.clips), path.parent)
         return cls(manifest, path.parent, hashlib.sha256(raw).hexdigest())
 
 
@@ -309,8 +332,23 @@ def evaluation_router(store: EventStore) -> APIRouter:
             run, pack = load(db, run_id)
         state = public_state(run, pack)
         if state.get("media") != f"/api/evaluation/runs/{run_id}/media/{clip_id}":
+            logger.warning("Rejected evaluation clip request for inactive clip: run_id=%s clip_id=%s",
+                           run_id, clip_id)
             raise HTTPException(404, "Clip is unavailable for this trial.")
-        return FileResponse(pack.directory / f"{clip_id}.webm", media_type="video/webm",
+        media_path = pack.directory / f"{clip_id}.webm"
+        try:
+            size = media_path.stat().st_size
+        except FileNotFoundError as error:
+            logger.exception("Evaluation clip missing while serving: run_id=%s clip_id=%s path=%s",
+                             run_id, clip_id, media_path)
+            raise HTTPException(404, "Evaluation clip media file is missing.") from error
+        if size == 0:
+            logger.error("Evaluation clip is empty while serving: run_id=%s clip_id=%s path=%s",
+                         run_id, clip_id, media_path)
+            raise HTTPException(503, "Evaluation clip media file is empty.")
+        logger.info("Serving evaluation clip: run_id=%s clip_id=%s path=%s size_bytes=%s",
+                    run_id, clip_id, media_path, size)
+        return FileResponse(media_path, media_type="video/webm",
                             headers={"Cache-Control": "private, no-store"})
 
     @router.get("/research")
