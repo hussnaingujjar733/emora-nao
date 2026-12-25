@@ -66,6 +66,8 @@ RUN --mount=type=cache,target=/var/cache/emora-local-model,sharing=locked \
         /var/cache/emora-local-model/Qwen3-LICENSE.txt \
         /var/cache/emora-local-model/llama-b13171 /opt/emora-local-model/ \
     && chmod -R a+rX /opt/emora-local-model
+ENV EMORA_LLM_CTX_SIZE=1024 \
+    EMORA_LLM_THREADS=2
 USER emora
 CMD ["python", "simulation/launch.py", "--serve", "--virtual-display", "--local-model", "/opt/emora-local-model/qwen3-0.6b-q4_k_m.gguf", "--llama-server", "/opt/emora-local-model/llama-b13171/llama-server"]
 
