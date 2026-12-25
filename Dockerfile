@@ -15,8 +15,9 @@ RUN python -m pip install --no-cache-dir -r requirements.txt imageio-ffmpeg==0.6
     && ffmpeg -version \
     && useradd --uid 10001 --create-home emora
 COPY backend/ ./backend/
+COPY hardware/ ./hardware/
 COPY --from=frontend-build /app/frontend/dist/ ./frontend/dist/
-RUN chmod -R a+rX /app/backend /app/frontend/dist
+RUN chmod -R a+rX /app/backend /app/frontend/dist /app/hardware
 ENV EMORA_ENABLE_PAID_API=0 \
     EMORA_DB=/tmp/emora-demo.sqlite3 \
     EMORA_FRONTEND_DIR=/app/frontend/dist
@@ -43,6 +44,7 @@ RUN curl --http1.1 -fsSL --retry 4 --retry-all-errors -o /tmp/webots.deb \
     && dpkg-deb -x /tmp/webots.deb /tmp/webots-package \
     && mv /tmp/webots-package/usr/local/webots /opt/webots \
     && rm -rf /tmp/webots.deb /tmp/webots-package
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libgl1-mesa-dri libegl1 libglx-mesa0 libxcb-glx0 mesa-utils && rm -rf /var/lib/apt/lists/*
 COPY simulation/ ./simulation/
 RUN python simulation/install_nao_assets.py /opt/webots \
     && chmod -R a+rX /app/simulation /opt/webots

@@ -101,7 +101,7 @@ def main():
         reader, writer = os.pipe()
         try:
             try:
-                start("Virtual display", [xvfb, "-displayfd", str(writer), "-screen", "0",
+                start("Virtual display", [xvfb, "-displayfd", str(writer), "+extension", "GLX", "+render", "-screen", "0",
                                           "1024x768x24", "-noreset", "-nolisten", "tcp"], pass_fds=(writer,))
             finally:
                 os.close(writer)
@@ -135,7 +135,7 @@ def main():
             start("Local model", [llama, "--model", str(args.local_model.resolve()),
                                   "--alias", settings["EMORA_LOCAL_MODEL_ID"],
                                   "--host", "127.0.0.1", "--port", str(args.local_model_port),
-                                  "--ctx-size", "4096", "--threads", "2", "--threads-batch", "2",
+                                  "--ctx-size", "1024", "--threads", "2", "--threads-batch", "2",
                                   "--parallel", "1", "--reasoning", "off", "--no-webui"])
             ready(f"http://127.0.0.1:{args.local_model_port}/v1/models", children, 60)
         host = "0.0.0.0" if args.serve else "127.0.0.1"
@@ -151,7 +151,7 @@ def main():
             start_display()
         webots_args = [str(webots), "--batch", "--mode=realtime", "--stdout", "--stderr"]
         if args.serve and args.virtual_display:
-            webots_args.extend(["--no-rendering", "--minimize"])
+            webots_args.extend(["--minimize"])
         start("Webots", [*webots_args, str(world)])
         if args.serve:
             ready(api_url + "/api/simulator/ready", children, 60)
