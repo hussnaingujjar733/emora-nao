@@ -3,55 +3,42 @@
 \usepackage[a4paper,left=30mm,right=25mm,top=25mm,bottom=25mm]{geometry}
 \usepackage{fontspec}
 \usepackage{setspace}
+\usepackage{graphicx}
+\setkeys{Gin}{width=\linewidth,height=0.70\textheight,keepaspectratio}
+\usepackage{calc}
+\usepackage{longtable,booktabs,array}
+\usepackage{xurl}
 \usepackage{hyperref}
-\usepackage[pipeTables,tableCaptions]{markdown}
+\urlstyle{same}
 
 \setmainfont{Latin Modern Roman}
 \onehalfspacing
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{2}
+\setlength{\emergencystretch}{2em}
 \hypersetup{
   colorlinks=true,
   linkcolor=black,
   urlcolor=blue,
-  pdftitle={EMORA-NAO 2.0: A Privacy-Aware Multimodal HRI Prototype},
-  pdfauthor={[Student name]}
+  pdftitle={EMORA-NAO 2.0: LLM-Assisted Emotional Expression on a Simulated NAO}
 }
-
-\markdownSetup{
-  renderers = {
-    headingOne = {\chapter{#1}},
-    headingTwo = {\section{#1}},
-    headingThree = {\subsection{#1}}
-  }
-}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
 
 \begin{document}
 
 \begin{titlepage}
   \centering
-  {\Large ESILV Paris\par}
-  \vspace{1.2cm}
-  {\large [Department / programme]\par}
-  \vspace{2.8cm}
+  \vspace*{3cm}
   {\Huge\bfseries EMORA-NAO 2.0\par}
-  \vspace{0.6cm}
-  {\LARGE A Privacy-Aware Multimodal Human-Robot Interaction Prototype with Webots Simulation\par}
-  \vspace{1.8cm}
-  {\Large Thesis manuscript draft\par}
+  \vspace{1cm}
+  {\LARGE LLM-Assisted Emotional Expression\par on a Simulated NAO\par}
+  \vspace{1.4cm}
+  {\large A technical evaluation using Webots\par}
   \vfill
-  \begin{tabular}{rl}
-    Author: & [Student name] \\
-    Supervisor: & [Supervisor name] \\
-    Programme: & [Degree programme] \\
-    Submission date: & [Date]
-  \end{tabular}
-  \vspace{1.5cm}
+  {\large Master's thesis\par}
 \end{titlepage}
 
 \pagenumbering{roman}
-\tableofcontents
-\clearpage
-\pagenumbering{arabic}
-
-\markdownInput{THESIS_BODY.md}
+\input{THESIS_BODY.tex}
 
 \end{document}

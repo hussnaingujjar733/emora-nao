@@ -1,22 +1,19 @@
-# Provisional Overleaf project (not an ESILV-approved template)
+# Overleaf project
 
-This folder is a generic Overleaf-ready layout for the manuscript in `../THESIS_DRAFT.md`. The ESILV-specific thesis handbook or supervisor template was not available to verify in this environment. Confirm margins, title-page fields, citation style, language, declaration pages and submission rules with ESILV before using this for final submission.
+The project contains an A4 thesis layout for **EMORA-NAO 2.0 — LLM-Assisted Emotional Expression on a Simulated NAO**. It uses a generic academic layout. The cover contains the project title and thesis type. Official institutional formatting should be applied if required by the submission portal.
 
-## Import
+## Open in Overleaf
 
-1. Import the repository into Overleaf, or upload this folder's files as a project.
-2. Set `thesis/overleaf/main.tex` as the main document.
-3. Select **XeLaTeX** as the compiler.
-4. Compile. The project uses the `markdown` LaTeX package to render the generated body.
+Upload the project ZIP with `main.tex`, `THESIS_BODY.tex`, and the `figures/` directory at its root. If working from this repository, copy those files from `thesis/overleaf/` into a new project. Select **XeLaTeX** and set **main.tex** as the main document. The generated body and figures are included, so the Overleaf build only needs LaTeX.
 
-## Refresh the Overleaf body
+## Build and update locally
 
-`THESIS_DRAFT.md` is the source of truth. After editing it, regenerate `THESIS_BODY.md` from the repository root:
+From the repository root, edit `thesis/THESIS_DRAFT.md`, then run:
 
 ```bash
 python3 thesis/overleaf/prepare_overleaf.py
+cd thesis/overleaf
+latexmk -xelatex -interaction=nonstopmode -halt-on-error main.tex
 ```
 
-The output is a presentation copy with title-page metadata removed and Markdown heading levels mapped to report chapters/sections. Keep both the Markdown source and generated body in sync.
-
-The bibliography is currently numbered in the manuscript rather than managed through BibTeX/Biber. Change the citation style only after checking ESILV's current requirements.
+The first command requires Pandoc. To regenerate the figures from the archived paired evaluation, run `python3 thesis/overleaf/render_figures.py` from the repository root with Matplotlib and Graphviz installed. The manuscript is the canonical text. The generated LaTeX body is kept in sync for portable compilation.
