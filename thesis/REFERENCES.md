@@ -1,6 +1,6 @@
 # Literature reference audit
 
-The [thesis bibliography](THESIS_DRAFT.md#references) is the source of truth for the 46 numbered entries. This audit records how source details were checked and the level of access available. A proceedings catalogue establishes bibliographic metadata and, where available, gives an author-supplied abstract. Direct reading and secondary corroboration are recorded separately.
+The [thesis bibliography](THESIS_DRAFT.md#references) lists the 46 numbered works in citation order. The companion [BibTeX library](references.bib) is ready to import into citation managers or reuse in another LaTeX project. It includes full author lists for sources where these were checked in publisher or author records. Some legacy entries retain the verified lead author and an abbreviated remainder. Update both files if a work is added, removed, or corrected. This audit records how source details were checked and the level of access available. A proceedings catalogue establishes bibliographic metadata and, where available, gives an author-supplied abstract. Direct reading and secondary corroboration are recorded separately.
 
 ## Proceedings metadata and abstracts checked directly
 
