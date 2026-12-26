@@ -262,3 +262,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - Checked all 21 numbered references against the manuscript's in-text citations and confirmed there are no verification placeholders. Checked the newly added benchmark and model citations against publisher-maintained proceedings records or author-maintained citations. Consulted the Rigat thesis directly for its study design and numerical results. Direct publisher access for some legacy references was unavailable.
 - Regenerated the portable Overleaf body and compiled it with pdfLaTeX via Latexmk. Verified the new research-gap section and its synthesis table in the 31-page A4 PDF, and checked the Overleaf ZIP.
+
+## In-depth literature review
+
+- Checked that the 46 bibliography entries and the chapter's numbered citations match exactly. The six substantive sections use 7–9 sources apiece and each ends by relating the evidence gap to EMORA. Verified 35 DOI links are listed and 10 works are dated 2025 or 2026. No citation placeholders remain.
+- Recorded the basis for citation verification in `thesis/REFERENCES.md`. This distinguishes publisher catalogue and abstract checks, author-maintained records, full-thesis reading, and secondary corroboration. Some legacy publisher pages were unavailable.
+- Regenerated the portable Overleaf body and compiled it with both pdfLaTeX and XeLaTeX via Latexmk. Both produced a 37-page A4 PDF. Checked the six gap statements and the existing rehearsal results in the compiled output and tested the Overleaf ZIP.
