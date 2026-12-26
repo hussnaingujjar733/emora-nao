@@ -1,5 +1,7 @@
 # Gesture repair evaluation
 
+The [silent gesture observer protocol](GESTURE_OBSERVER_PROTOCOL.md) defines the approval, calibration, recruitment, and analysis steps for formal data collection. This guide describes the technical workflow.
+
 Open **Emotion Evaluation** from the Research Studio navigation. Select **Start rehearsal** and **Open participant view**. Each run has eight trials. A trial shows two silent NAO clips and asks for a guess after each clip. The browser enables choices when video playback finishes. Refreshing or reopening the run link resumes saved progress. Use **Report playback problem** if a clip cannot be watched.
 
 In the researcher tab, select **Refresh results** or export CSV or JSON. Rehearsal responses are workflow data. The example mappings use illustrative choices and have no participant-derived calibration.
