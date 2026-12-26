@@ -4,7 +4,7 @@
 
 A social robot must select an expression that fits a conversation and execute it in a way that can be observed and evaluated. This thesis presents EMORA-NAO 2.0, a browser-based system that combines a local language model with an uncertainty-aware policy and a reviewed gesture library for a Webots NAO V5. The model contributes dialogue and provisional affect interpretation. A local policy resolves competing cues and maps the resulting robot expression to an approved gesture. The Studio records model decisions and simulator acknowledgements separately. Optional speech transcription and browser-local visual cues provide additional inputs with different data-handling boundaries.
 
-The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. A separate browser acceptance rehearsal captured all 16 gesture labels in one completed run and identified two clips for further calibration. The benchmark data are authored test cases. The rehearsal provides descriptive workflow evidence for the simulated system.
+The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. A separate browser acceptance rehearsal captured 32 gesture labels across two completed runs and identified recurring confusions for further calibration. The benchmark data are authored test cases. The rehearsal provides descriptive workflow evidence for the simulated system.
 
 **Keywords** LLM-assisted robotics, emotional expression, human–robot interaction, conversational repair, Webots, NAO
 
@@ -193,18 +193,18 @@ The blind gesture-evaluation workflow was rehearsed with synthetic responses at 
 
 ### 5.5 Browser acceptance rehearsal on Azure
 
-A CSV export from the Azure deployment captured two runs of `gesture-repair-rehearsal-v1`. One run recorded a playback failure on its first clip and contained no emotion responses. The complete run contained eight paired trials and 16 saved emotion labels, with no playback failure reported. The export does not identify the codec or record whether the MP4 fallback was selected.
+Two CSV exports from the Azure deployment recorded runs of `gesture-repair-rehearsal-v1` with the same stimulus manifest. The second export repeated all nine records in the first export and added one complete eight-trial run. Deduplication by run and trial yielded two complete runs and one run that recorded a failure on the first clip and contained no emotion responses. The complete runs each saved all 16 labels and recorded no playback failures. The exports do not identify the codec or record whether the MP4 fallback was selected.
 
-| Outcome in the completed run | Observed |
-| --- | ---: |
-| Completed paired trials | 8/8 |
-| Saved emotion labels | 16/16 |
-| First labels matching the intended emotion | 6/8 (75.0%) |
-| Second labels matching the intended emotion | 5/8 (62.5%) |
-| Incorrect first label followed by a correct second label | 0/2 |
-| Correct first label followed by an incorrect second label | 1/6 |
+| Outcome | First completed run | Second completed run | Total |
+| --- | ---: | ---: | ---: |
+| Completed paired trials | 8 | 8 | 16 |
+| Saved emotion labels | 16 | 16 | 32 |
+| First labels matching the intended emotion | 6/8 | 6/8 | 12/16 (75.0%) |
+| Second labels matching the intended emotion | 5/8 | 6/8 | 11/16 (68.75%) |
+| Incorrect first label followed by a correct second label | 0/2 | 0/2 | 0/4 |
+| Correct first label followed by an incorrect second label | 1/6 | 0/6 | 1/12 |
 
-Five pairs matched the intended emotion at both stages. In a three-quarter view, Concern was labelled Surprise for both the original and early variants. The same early front-view Joy clip appeared as the second clip in two trials and was labelled Unclear both times. These observations identify clips to review before freezing a study pack. Six second clips were selected as matched fillers and two as fallbacks. This single completed acceptance run with repeated stimuli cannot estimate the effect of confusion-aware gesture repair or recognition accuracy in a participant population.
+Eleven pairs matched the intended emotion at both stages. The same three-quarter-view Concern pair was labelled Surprise at both stages in both completed runs. The early front-view Joy clip was labelled Unclear twice in the first completed run and Surprise once in the second. These recurring confusions identify stimuli to inspect before freezing a study pack. Of the 16 second clips, 12 were matched fillers, two followed the fixed-alternate rule after an incorrect answer, and two used fallbacks. The two runs contain repeated stimuli and provide descriptive acceptance evidence. They cannot establish a repair-strategy effect or estimate recognition accuracy in a participant population.
 
 ## 6. Discussion
 
@@ -233,7 +233,7 @@ The main contribution is an integrated and testable simulation workflow with exp
 1. **Synthetic prompts:** the 40 benchmark items are authored English examples, not a naturalistic or independently labelled corpus.
 2. **Limited repetition:** the reference run and two paired runs provide descriptive evidence. Repeated trials across seeds, model settings, independently annotated cases, and other environments are needed to assess stability.
 3. **Limited classes and policy:** the prototype uses a small fixed mapping and conservative affect rules. Its performance is specific to the expression vocabulary and scenario distribution tested.
-4. **No recruited participants:** the single acceptance rehearsal provides descriptive gesture labels. There are no participant ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
+4. **No recruited participants:** the two completed acceptance runs provide descriptive gesture labels. There are no participant ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
 5. **No validated multimodal recognition:** webcam blendshapes are heuristic; RMS energy is not prosody-based emotion recognition; no cross-modal human-label study has been conducted.
 6. **Deployment dependence:** model loading depends on network-accessible pinned assets unless packaged locally. Device permissions, secure-origin behaviour, cloud audio processing and accessibility require target-environment checks.
 7. **Timing validity:** instrumented browser speech events and simulator clocks are not equivalent to real audible speech or human perception.
@@ -274,7 +274,7 @@ The next technical comparison can hold the scenarios and gesture vocabulary fixe
 - Paired rerun artifacts for the [baseline policy](results/nao-expression-paired-baseline.json) and [revised policy](results/nao-expression-paired-revised.json), with the change description in [pull request 15](https://github.com/hussnaingujjar733/emora-nao/pull/15).
 - [Benchmark procedure](EMOTION_BENCHMARK.md), [B/C pilot report](PILOT_RESULTS.md), and [pilot runbook](PILOT_RUNBOOK.md).
 - Proposed [interaction protocol](PROTOCOL.md) and [gesture repair workflow](GESTURE_REPAIR_STUDY.md).
-- Browser acceptance evidence: development export `emora-evaluation-rehearsal.csv`, profile `gesture-repair-rehearsal-v1`. Section 5.5 reports aggregates. The raw export was retained separately.
+- Browser acceptance evidence: two development CSV exports, deduplicated by run and trial, for profile `gesture-repair-rehearsal-v1`. Section 5.5 reports aggregates. The raw exports were retained separately.
 
 The original and paired benchmark reports record the same SHA-256 fingerprint for the frozen stimulus profile. The JSON artifacts also preserve timestamps, model and browser identifiers, condition, per-case outcomes, and timing samples. The links above are relative to the repository's `thesis/` directory.
 

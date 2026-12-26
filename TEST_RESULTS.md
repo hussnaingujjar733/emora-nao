@@ -252,3 +252,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - Recomputed the manuscript table from the supplied rehearsal CSV. One run recorded an initial playback failure. A separate run saved 16 labels across eight completed trials, with 6/8 matches at stage one and 5/8 at stage two. The export does not identify the codec.
 - Regenerated the Overleaf body and compiled it with the default pdfLaTeX toolchain via Latexmk. The 29-page A4 PDF includes Section 5.5 and its results table in the compiled output.
+
+## Second Azure gesture rehearsal export
+
+- Verified that the second CSV repeats all nine previously reported rows and adds eight trials under the same stimulus manifest. The combined export contains 16 complete paired trials and one separate failure. The first and second labels match the intended emotion in 12/16 and 11/16 trials respectively.
+- Regenerated the Overleaf source and compiled the 29-page A4 PDF via pdfLaTeX. Confirmed the combined results table in the compiled output and checked the Overleaf ZIP.
