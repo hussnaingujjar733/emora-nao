@@ -1,7 +1,14 @@
 \documentclass[12pt,a4paper,oneside]{report}
 
 \usepackage[a4paper,left=30mm,right=25mm,top=25mm,bottom=25mm]{geometry}
-\usepackage{fontspec}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}
+\fi
 \usepackage{setspace}
 \usepackage{graphicx}
 \setkeys{Gin}{width=\linewidth,height=0.70\textheight,keepaspectratio}
@@ -11,7 +18,6 @@
 \usepackage{hyperref}
 \urlstyle{same}
 
-\setmainfont{Latin Modern Roman}
 \onehalfspacing
 \setcounter{tocdepth}{2}
 \setcounter{secnumdepth}{2}

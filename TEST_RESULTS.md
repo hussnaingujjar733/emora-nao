@@ -245,3 +245,5 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - Recomputed the three benchmark summaries from their per-case records and verified matching profile hashes and paired-case labels. The reference and paired baseline delivered 24 of 40 intended expressions. The revised policy delivered 30 of 40. Every run recorded 40 completed motions.
 - Regenerated the portable LaTeX manuscript and compiled the Overleaf file set with XeLaTeX and Latexmk. The 27-page A4 PDF includes a populated table of contents, two figures, references, and appendices. Reviewed the cover, architecture figure, and paired-results chart in the compiled output.
+
+- Recompiled the updated Overleaf ZIP from independent extractions with pdfLaTeX and XeLaTeX. Both produced a 27-page PDF with the benchmark figures, results, and appendices.
