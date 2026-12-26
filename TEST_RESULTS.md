@@ -257,3 +257,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - Verified that the second CSV repeats all nine previously reported rows and adds eight trials under the same stimulus manifest. The combined export contains 16 complete paired trials and one separate failure. The first and second labels match the intended emotion in 12/16 and 11/16 trials respectively.
 - Regenerated the Overleaf source and compiled the 29-page A4 PDF via pdfLaTeX. Confirmed the combined results table in the compiled output and checked the Overleaf ZIP.
+
+## Thesis literature review
+
+- Checked all 21 numbered references against the manuscript's in-text citations and confirmed there are no verification placeholders. Checked the newly added benchmark and model citations against publisher-maintained proceedings records or author-maintained citations. Consulted the Rigat thesis directly for its study design and numerical results. Direct publisher access for some legacy references was unavailable.
+- Regenerated the portable Overleaf body and compiled it with pdfLaTeX via Latexmk. Verified the new research-gap section and its synthesis table in the 31-page A4 PDF, and checked the Overleaf ZIP.
