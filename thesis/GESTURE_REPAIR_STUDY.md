@@ -4,6 +4,8 @@ Open **Emotion Evaluation** from the Research Studio navigation. Select **Start 
 
 In the researcher tab, select **Refresh results** or export CSV or JSON. Rehearsal responses are workflow data. The example mappings use illustrative choices and have no participant-derived calibration.
 
+If a rehearsal browser cannot play WebM, choose **Play MP4 version**. The Studio uses the H.264 rendition of the same selected clip for the remainder of that rehearsal page session. Those renditions reuse the source frame sequence and timing. Approved study runs use the WebM files identified by the frozen manifest.
+
 ## Stimulus design
 
 The bundled pack uses native Webots R2025a recordings of approved expressive-v2 `JOY_01` and `CONCERN_01` gestures. Each gesture was captured from the front and from three-quarter view. Four equal-length silent video variants per angle change the timing of the same captured movement. Timing edits operate on video frames. The controller receives existing gesture IDs. Source, view and byte hashes are in `backend/study_assets/manifest.json`.

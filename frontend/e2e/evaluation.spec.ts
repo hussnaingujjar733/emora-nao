@@ -105,6 +105,25 @@ test('explains when the browser does not report VP9/WebM support', async ({ page
   await expect(page.getByText(/may not support the VP9\/WebM clip format/)).toBeVisible();
 });
 
+test('plays the MP4 rendition after a WebM failure and keeps the choice for clip two', async ({ page }) => {
+  const trial = await (await page.request.post('/api/evaluation/runs')).json();
+  await page.route('**/api/evaluation/runs/*/media/*', route =>
+    new URL(route.request().url()).searchParams.get('format') === 'mp4'
+      ? route.continue()
+      : route.fulfill({ status: 200, contentType: 'video/webm', body: 'Invalid clip' }));
+  await page.goto('/?evaluate=' + trial.id);
+  const video = page.getByLabel('Simulated NAO gesture');
+  await page.getByRole('button', { name: 'Play MP4 version' }).click();
+  await expect(video).toHaveAttribute('src', /\?format=mp4$/);
+  await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(640);
+  const choice = page.getByRole('radio', { name: 'Neutral', exact: true });
+  await expect(choice).toBeEnabled({ timeout: 10000 });
+  await choice.check();
+  await page.getByRole('button', { name: 'Save response' }).click();
+  await expect(page.locator('.evaluation-progress')).toContainText('Clip 2 of 2');
+  await expect(video).toHaveAttribute('src', /\?format=mp4$/);
+});
+
 test('opens the two controlled speech timing videos from the researcher view', async ({ page }) => {
   await page.goto('/?evaluate=research');
   await page.getByText('Speech timing preview', { exact: true }).click();

@@ -104,6 +104,8 @@ Condition C recognizes supported indirect expressions such as “I never saw tha
 
 The independent evaluation runner presents two silent NAO clips on every trial. Counterbalanced fixed and confusion-aware strategies select only frozen recordings. Trials save each guess and optionally confidence, survive browser reloads and flag media failures separately. The 16 rehearsal clips and two timing clips are pre-recorded, checksum-verified WebM assets copied with `backend/`; Webots does not generate them at runtime. The API logs pack loading and clip-serving paths, distinguishes missing or empty media, and serves `video/webm` with byte-range support. Playback errors distinguish decode/format failures from network failures, identify possible unsupported VP9/WebM playback, and allow retry. The researcher view provides paired recovery differences, per-view summaries, confusion matrices and CSV/JSON exports. The clips use approved native Webots Joy and Concern previews with timing variants and two camera views. The separate timing preview muxes the same gesture and spoken line with two controlled offsets.
 
+If WebM playback fails in rehearsal, participants can play an H.264 MP4 copy and continue the current trial. The approved study pack still serves only its checksum-verified WebM clips.
+
 The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
 
 ## Thesis manuscript draft
