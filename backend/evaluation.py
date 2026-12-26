@@ -327,7 +327,7 @@ def evaluation_router(store: EventStore) -> APIRouter:
         return public_state(run, pack)
 
     @router.get("/runs/{run_id}/media/{clip_id}")
-    def media(run_id: UUID, clip_id: UUID):
+    def media(run_id: UUID, clip_id: UUID, format: Literal["webm", "mp4"] = "webm"):
         with closing(store.connect()) as db:
             run, pack = load(db, run_id)
         state = public_state(run, pack)
@@ -335,7 +335,9 @@ def evaluation_router(store: EventStore) -> APIRouter:
             logger.warning("Rejected evaluation clip request for inactive clip: run_id=%s clip_id=%s",
                            run_id, clip_id)
             raise HTTPException(404, "Clip is unavailable for this trial.")
-        media_path = pack.directory / f"{clip_id}.webm"
+        if format == "mp4" and pack.manifest.purpose != "rehearsal":
+            raise HTTPException(404, "Study trials use the frozen WebM media.")
+        media_path = pack.directory / f"{clip_id}.{format}"
         try:
             size = media_path.stat().st_size
         except FileNotFoundError as error:
@@ -348,7 +350,7 @@ def evaluation_router(store: EventStore) -> APIRouter:
             raise HTTPException(503, "Evaluation clip media file is empty.")
         logger.info("Serving evaluation clip: run_id=%s clip_id=%s path=%s size_bytes=%s",
                     run_id, clip_id, media_path, size)
-        return FileResponse(media_path, media_type="video/webm",
+        return FileResponse(media_path, media_type=f"video/{format}",
                             headers={"Cache-Control": "private, no-store"})
 
     @router.get("/research")

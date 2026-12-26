@@ -28,6 +28,9 @@ def test_blind_trial_restart_media_and_duplicate_submission(tmp_path):
         assert set(first) == PUBLIC_KEYS
         media = client.get(first["media"], headers={"Range": "bytes=0-63"})
         assert media.status_code == 206 and media.headers["content-type"] == "video/webm"
+        alternate = client.get(first["media"] + "?format=mp4", headers={"Range": "bytes=0-63"})
+        assert alternate.status_code == 206 and alternate.headers["content-type"] == "video/mp4"
+        assert alternate.content[4:8] == b"ftyp"
         assert client.get(first["media"].rsplit("/", 1)[0] + "/00000000-0000-0000-0000-000000000000").status_code == 404
         assert answer(client, first, answer="neutral", target="joy").status_code == 422
         assert answer(client, first, answer="neutral", confidence=3).status_code == 200
@@ -132,6 +135,7 @@ def test_study_key_separates_rehearsal_and_participant_data(tmp_path, monkeypatc
         assert client.get(ROOT + "/research?mode=study").status_code == 403
         participant = client.post(ROOT + "/runs?mode=study", headers=headers).json()
         assert participant["mode"] == "study" and set(participant) == PUBLIC_KEYS
+        assert client.get(participant["media"] + "?format=mp4").status_code == 404
         assert answer(client, participant, answer="neutral").status_code == 200
         assert client.get(ROOT + "/research").json()["runs"] == 0
         assert client.get(ROOT + "/research?mode=study", headers=headers).json()["runs"] == 1

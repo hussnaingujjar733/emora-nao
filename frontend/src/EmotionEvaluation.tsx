@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import './evaluation.css';
 
 const labels: Record<string, string> = {
@@ -48,8 +49,9 @@ function Frame({ children, researcher = false }: { children: React.ReactNode; re
   </main>;
 }
 
-function TrialStep({ trial, busy, onObserve }: {
-  trial: ActiveTrial; busy: boolean; onObserve: (response: Observation) => void;
+function TrialStep({ trial, busy, useMp4, onUseMp4, onObserve }: {
+  trial: ActiveTrial; busy: boolean; useMp4: boolean; onUseMp4: () => void;
+  onObserve: (response: Observation) => void;
 }) {
   const clip = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -67,8 +69,9 @@ function TrialStep({ trial, busy, onObserve }: {
 
   function reportPlaybackError() {
     const code = clip.current?.error?.code;
+    const format = clip.current?.getAttribute('src')?.endsWith('?format=mp4') ? 'MP4' : 'VP9/WebM';
     setFailureReason(code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
-      ? 'This browser could not decode the VP9/WebM clip. Try a current Chrome or Firefox browser.'
+      ? 'This browser could not decode the ' + format + ' clip.'
       : code === MediaError.MEDIA_ERR_NETWORK
         ? 'The clip could not load from the server. Check the connection and retry.'
         : 'The clip could not play. Retry it, or report the playback problem.');
@@ -94,6 +97,10 @@ function TrialStep({ trial, busy, onObserve }: {
     }
     if (media.ended) media.currentTime = 0;
     setWatched(false);
+    await playClip(media);
+  }
+
+  async function playClip(media: HTMLVideoElement) {
     try {
       await media.play();
     } catch (failure) {
@@ -101,9 +108,20 @@ function TrialStep({ trial, busy, onObserve }: {
     }
   }
 
+  function switchToMp4() {
+    flushSync(() => {
+      onUseMp4();
+      setFailed(false);
+      setFailureReason('');
+      setWatched(false);
+      setPlaying(false);
+    });
+    if (clip.current) void playClip(clip.current);
+  }
+
   return <div className="evaluation-trial">
     <section className="panel evaluation-player" aria-label="Stimulus">
-      <video aria-label="Simulated NAO gesture" ref={clip} src={trial.media} playsInline muted preload="metadata"
+      <video aria-label="Simulated NAO gesture" ref={clip} src={useMp4 ? trial.media + '?format=mp4' : trial.media} playsInline muted preload="metadata"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onEnded={() => { setWatched(true); setPlaying(false); }}
         onError={reportPlaybackError} />
@@ -111,10 +129,12 @@ function TrialStep({ trial, busy, onObserve }: {
         <button type="button" className="send" disabled={busy} onClick={() => void toggleClip()}>
           {playing ? 'Pause clip' : failed ? 'Retry clip' : watched ? 'Replay clip' : 'Play clip'}
         </button>
+        {trial.mode === 'rehearsal' && !useMp4 && (failed || !supportsVp9) &&
+          <button type="button" className="secondary" disabled={busy} onClick={switchToMp4}>Play MP4 version</button>}
         <button type="button" className="secondary" disabled={busy}
           onClick={() => onObserve({ playback_failed: true })}>Report playback problem</button>
       </div>
-      {!supportsVp9 && <p role="status">
+      {!supportsVp9 && !useMp4 && <p role="status">
         This browser may not support the VP9/WebM clip format. Try a current Chrome or Firefox browser.
       </p>}
       {failed && <p role="status">{failureReason || 'The clip could not play. Retry it or report the playback problem.'}</p>}
@@ -147,6 +167,7 @@ function TrialStep({ trial, busy, onObserve }: {
 export function EmotionTrial({ id }: { id: string }) {
   const [trial, setTrial] = useState<TrialState>();
   const [busy, setBusy] = useState(false);
+  const [mp4Run, setMp4Run] = useState('');
   const [error, setError] = useState('');
   const path = '/runs/' + encodeURIComponent(id);
 
@@ -195,6 +216,7 @@ export function EmotionTrial({ id }: { id: string }) {
     {trial?.complete ? <section className="panel evaluation-message">
       <h2>Session complete</h2><p>Your responses have been saved.</p>
     </section> : trial ? <TrialStep key={trial.trial + '/' + trial.stage} trial={trial}
+      useMp4={trial.mode === 'rehearsal' && mp4Run === id} onUseMp4={() => setMp4Run(id)}
       busy={busy} onObserve={response => void observe(response)} />
       : !error && <p role="status">Loading your trial…</p>}
   </Frame>;
