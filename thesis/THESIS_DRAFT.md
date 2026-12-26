@@ -4,7 +4,7 @@
 
 A social robot must select an expression that fits a conversation and execute it in a way that can be observed and evaluated. This thesis presents EMORA-NAO 2.0, a browser-based system that combines a local language model with an uncertainty-aware policy and a reviewed gesture library for a Webots NAO V5. The model contributes dialogue and provisional affect interpretation. A local policy resolves competing cues and maps the resulting robot expression to an approved gesture. The Studio records model decisions and simulator acknowledgements separately. Optional speech transcription and browser-local visual cues provide additional inputs with different data-handling boundaries.
 
-The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. A separate browser acceptance rehearsal captured 32 gesture labels across two completed runs and identified recurring confusions for further calibration. The benchmark data are authored test cases. The rehearsal provides descriptive workflow evidence for the simulated system.
+The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. Two completed browser acceptance runs saved 32 gesture labels and identified recurring confusions for clip calibration. The findings establish software performance on authored scenarios and workflow feasibility during rehearsal. Recognition and gesture-repair effects in recruited observers remain unmeasured.
 
 **Keywords** LLM-assisted robotics, emotional expression, human–robot interaction, conversational repair, Webots, NAO
 
@@ -37,6 +37,12 @@ The aim is to design and technically evaluate an LLM-assisted system that expres
 **RQ3.** How consistently can the simulator complete selected gestures and link their timing to the original dialogue turn?
 
 The engineering evaluation uses predefined target labels and controller events. Human recognition of a gesture, perceived appropriateness, and the standalone contribution of the model require separate controlled comparisons.
+
+### 1.4 Scope and contributions
+
+The thesis contributes three deliverables. The first is a browser-based simulation system that combines a local language model with an explicit expression policy and separates interpretation from motion execution. The second is a versioned evaluation workflow with authored test cases, matched baseline and revised-policy runs, and case-level artifacts that can be audited after the experiment. The third is a two-stage observer workflow with an independent calibration plan and an explicit fixed-alternate comparison. The first two were evaluated in software. The observer workflow was exercised during development, and its comparative effect remains a question for the approved study.
+
+The remainder of the manuscript reviews the evidence behind the design, describes the implementation and evaluation methods, reports observed outcomes, and discusses how far those outcomes can support the research questions. The appendices identify the artifacts needed for replication and the remaining conditions for participant work.
 
 ## 2. Literature review
 
@@ -184,6 +190,12 @@ Voice recordings are sent to the configured transcription endpoint for processin
 
 The adapter metadata interface describes robot type, capabilities, connectivity and movement approval. Webots continues to use the existing simulator controller and queue. The NAOqi adapter keeps physical movement disabled. Gesture identifiers are allowlisted; arbitrary model-generated joint commands are not part of the interaction contract. A physical NAO test would require the exact model and SDK, a separately reviewed behaviour, supervisor authorization, a tested emergency-stop path, and target-hardware acceptance. No such test is reported here.
 
+### 3.5 Traceability and failure handling
+
+An interaction record identifies the conversation condition, the provider, the provisional affect, and the selected expression. This permits an audit of which policy acted and whether a fallback was used. A playback record belongs to the interaction that requested it. Where Webots is available, a controller job supplies evidence about a specific motion independently of browser speech events. The benchmark reads both paths. For instance, an acceptable dialogue response can coexist with a gesture selection that disagrees with the target, and a correct selection can coexist with a failed motion. Keeping these outcomes separately observable makes both failure patterns recoverable from the exported records.
+
+The observer workflow uses a different record because its unit is a clip trial. Each trial links the intended emotion, assigned strategy, selected clips, and both recorded labels, with a separate playback-failure field. An observer who reports a clip problem contributes evidence about delivery and can continue through the workflow. That event is retained separately from an emotion label so an inability to play a file does not appear as a recognition error.
+
 ## 4. Methodology
 
 ### 4.1 Study type
@@ -215,9 +227,17 @@ The archived JSON reports include case IDs, intended and selected expressions, m
 - **Motion completion:** whether the Webots controller confirmed the queued clip as completed.
 - **Timing:** backend response time; browser speech-start to browser-observed motion start; server queue-to-start; and Webots simulated clip duration. These clocks are reported separately.
 
-Scores are reported as counts, proportions, and macro-F1 on the authored profile. The paired comparison matches cases by identifier and counts changes in correct delivery. Results describe the fixed stimulus set. Its deliberate class balance and authored labels limit inference to natural conversations.
+Expression and delivery rates use the 40 attempted benchmark cases as the denominator. Model fallbacks and errors have separate fields. Macro-F1 averages precision–recall F1 across the target classes represented in the profile. It therefore captures changes in class balance among predictions as well as overall agreement. The paired analysis joins the two runs by unique case identifier, verifies that targets and expected policy events agree, and records the four possible transitions in correct delivery. The runs were observed once per revision, in sequence. The analysis reports descriptive differences on the frozen profile and leaves population inference and repeat-run variability for further evaluation.
 
-### 4.6 Ethics and data handling
+For clarification and repair, overall agreement includes expected absences. These events are infrequent in the profile, so the results also report how many expected events occurred and how many unanticipated events were emitted. This distinction prevents a high aggregate score from obscuring a missed positive case. Timing summaries use the available observations for each clock and are interpreted within the corresponding run.
+
+### 4.6 Observer rehearsal and planned evaluation
+
+The browser acceptance rehearsal tested playback, progression, recording and export on Azure using the development pack. Exports with the same manifest were reconciled by run and trial. Development answers were used to identify possible stimulus confusions. They were kept separate from the software benchmark and from any future approved study data.
+
+The [silent gesture observer protocol](GESTURE_OBSERVER_PROTOCOL.md) specifies the planned human evaluation. Each observer sees two versions of an expression per trial. After the first label, the fixed strategy uses a predefined alternate and the targeted strategy can select an alternate for the named misreading. Both strategies hold the intended emotion and camera view constant and offer a second viewing opportunity. Initial recognition is a label-matching measure. Repair recovery is evaluated only after a named first misreading followed by an observed second label. The planned primary comparison averages each eligible observer’s targeted-minus-fixed recovery difference. Technical failures, unclear initial labels and withdrawals have separate handling. Calibration observers and main-study observers would be distinct groups.
+
+### 4.7 Ethics and data handling
 
 No recruited-participant data enter the analysis. The browser rehearsal used the development workflow for acceptance testing. No ethics approval is claimed for a participant study. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
 
@@ -253,7 +273,14 @@ The 21 December baseline independently reproduced the reference run's aggregate 
 | Completed Webots clips | 40/40 | 40/40 |
 | Median backend response time | 2,330.4 ms | 2,682.9 ms |
 
-The revised policy still missed three Joy, three Concern, and four Surprise cases. The timing figures in this table describe the separate paired runs. A single observed difference in runtime does not identify a causal latency cost of the policy.
+At case level, 24 expressions matched in both runs, six moved from incorrect to correct, and ten remained incorrect. In the baseline, all 16 mismatches selected Neutral. After revision, 6 of the 10 residual mismatches selected Neutral, 3 selected Excitement, and 1 selected Concern. Three Joy cases remained incorrect while their selected expressions became more varied. The policy revision improved delivery on the authored profile while changing the types of residual errors.
+
+| Policy event | Expected positives | Observed expected positives, baseline / revised | Unexpected positives, baseline / revised |
+| --- | ---: | ---: | ---: |
+| Clarification | 4 | 4 / 4 | 2 / 3 |
+| Explicit repair | 2 | 1 / 1 | 0 / 0 |
+
+The extra clarification in the revised run explains the one-case decrease in overall clarification agreement. The high repair agreement of 39 out of 40 also reflects 38 correctly absent repair events. Only one of the two expected positive repairs occurred in each run. These denominators matter when interpreting performance on rare events. The timing values describe separate executions of the software. A causal estimate of latency cost would require repeated measurements and controls for run-order and machine-load variation.
 
 ### 5.4 Software verification and gesture-evaluation rehearsal
 
@@ -271,10 +298,14 @@ Two CSV exports from the Azure deployment recorded runs of *gesture-repair-rehea
 | Saved emotion labels | 16 | 16 | 32 |
 | First labels matching the intended emotion | 6/8 | 6/8 | 12/16 (75.0%) |
 | Second labels matching the intended emotion | 5/8 | 6/8 | 11/16 (68.75%) |
-| Incorrect first label followed by a correct second label | 0/2 | 0/2 | 0/4 |
+| Any first non-match followed by a correct second label | 0/2 | 0/2 | 0/4 |
 | Correct first label followed by an incorrect second label | 1/6 | 0/6 | 1/12 |
 
-Eleven pairs matched the intended emotion at both stages. The same three-quarter-view Concern pair was labelled Surprise at both stages in both completed runs. The early front-view Joy clip was labelled Unclear twice in the first completed run and Surprise once in the second. These recurring confusions identify stimuli to inspect before freezing a study pack. Of the 16 second clips, 12 were matched fillers, two followed the fixed-alternate rule after an incorrect answer, and two used fallbacks. The two runs contain repeated stimuli and provide descriptive acceptance evidence. They cannot establish a repair-strategy effect or estimate recognition accuracy in a participant population.
+Eleven pairs matched the intended emotion at both stages. The same three-quarter-view Concern pair was labelled Surprise at both stages in both completed runs. The early front-view Joy clip was labelled Unclear twice in the first completed run and Surprise once in the second. These recurring confusions identify stimuli to inspect before freezing a study pack. Of the 16 second clips, 12 were matched fillers, two followed the fixed-alternate rule after a named error, and two used fallbacks. The four first non-matches included one Unclear label. Under the planned protocol’s narrower eligibility rule, three trials had a named first misreading and an observed second label. None recovered. The two fixed trials occurred in one run and the targeted fallback occurred in the other, so neither run contributed an eligible pair of strategies. No confusion-specific alternate was delivered in the exported rehearsal. These data describe workflow and stimulus observations from repeated clips. The planned comparison requires a calibrated pack and eligible paired observations.
+
+### 5.6 Participant-study status
+
+No formal participant sessions or participant ratings were collected for this manuscript. The preceding section reports browser rehearsal responses. A participant-level estimate of recognition, a strategy effect on repair recovery, and survey outcomes such as perceived appropriateness and trust are therefore unmeasured. The draft protocol specifies how the recovery comparison would be reported once independent calibration, approval and data collection are complete. Until then, the participant-facing contribution is the workflow and protocol rather than an empirical comparison of human outcomes.
 
 ## 6. Discussion
 
@@ -286,7 +317,7 @@ The face classifier computes simple averages over selected blendshapes and uses 
 
 ### 6.2 RQ2: affect, clarification and repair conformance
 
-The paired increase from 24 to 30 correctly delivered expressions was concentrated in indirect anticipation and surprise cases, which were the intended targets of the revision. The decline in clarification agreement illustrates a trade-off when the policy commits to an affect label more readily. The comparison holds the deployed model constant, so it measures the effect of the revised combined policy. A matched comparison with a rules-only provider would be required to estimate the model’s independent contribution.
+The paired increase from 24 to 30 correctly delivered expressions was concentrated in indirect anticipation and surprise cases, which were the intended targets of the revision. The decline in clarification agreement came from one additional clarification on a case without an authored clarification flag. Both runs detected all four expected clarification cases. The revision reduced the count of missed expressions and increased the count of unexpected clarification events on the same profile. A repeated comparison would be needed to decide whether that behaviour persists, and a human evaluation would be needed to decide whether the extra question is useful or disruptive. Similarly, 39/40 repair agreement should be read alongside 1/2 observed expected repairs. The comparison holds the deployed model constant. A matched rules-only comparison would be required to estimate the model’s independent contribution.
 
 The 20-turn rehearsal shows that B and C software paths can preserve condition ordering and exercise repair logic. Because its dialogue is deterministic and prompts are fixed, it provides no evidence that adaptive interaction improves perceived appropriateness or trust.
 
@@ -294,22 +325,33 @@ The 20-turn rehearsal shows that B and C software paths can preserve condition o
 
 All 40 selected clips completed in each recorded benchmark run. Expression delivery remained imperfect even when controller completion was universal. Browser observation, server queueing, and simulator time are linked but distinct. Acoustic onset, perceived synchrony, and physical-robot latency require their own measurements.
 
-### 6.4 Overall contribution
+### 6.4 What the observer rehearsal establishes
+
+The Azure rehearsal verified that playback and response export could complete across both stages. The repeated Concern and Joy confusions give the calibration team concrete stimuli to inspect, but the development sample has no eligible paired comparison and includes no deliveries selected by a calibrated confusion mapping. Pooling first- and second-stage recognition percentages across all 16 trials would mix correct first answers, unclear labels, and named errors. The purpose of a targeted strategy is to improve outcomes for the last group, which is why the proposed study treats recovery following a named misreading as a separate outcome.
+
+A future positive paired difference would support the use of first-label information for the frozen stimulus pack. Its practical value would also depend on how often a named error occurs, how often the mapping has support, and whether the same pattern appears across clips and views. Reporting those denominators alongside recovery would show how often the strategy has an opportunity to help.
+
+### 6.5 Overall contribution
 
 The main contribution is an integrated and testable simulation workflow with explicit uncertainty and modality boundaries. It supports future controlled studies by freezing scenarios, logging condition and controller events, and separating mock, simulated and physical execution. Its central result is that 40 of 40 motions can complete while the intended expression is delivered in only 24 or 30 cases, depending on the policy. Future evaluation should therefore keep interpretation quality, motion delivery and subjective human response as separate outcomes.
 
-## 7. Limitations
+## 7. Limitations and threats to validity
 
-1. **Synthetic prompts:** the 40 benchmark items are authored English examples, not a naturalistic or independently labelled corpus.
-2. **Limited repetition:** the reference run and two paired runs provide descriptive evidence. Repeated trials across seeds, model settings, independently annotated cases, and other environments are needed to assess stability.
-3. **Limited classes and policy:** the prototype uses a small fixed mapping and conservative affect rules. Its performance is specific to the expression vocabulary and scenario distribution tested.
-4. **No recruited participants:** the two completed acceptance runs provide descriptive gesture labels. There are no participant ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
-5. **No validated multimodal recognition:** webcam blendshapes are heuristic; RMS energy is not prosody-based emotion recognition; no cross-modal human-label study has been conducted.
-6. **Deployment dependence:** model loading depends on network-accessible pinned assets unless packaged locally. Device permissions, secure-origin behaviour, cloud audio processing and accessibility require target-environment checks.
-7. **Timing validity:** instrumented browser speech events and simulator clocks are not equivalent to real audible speech or human perception.
-8. **Hardware boundary:** physical NAO movement and other vendor adapters have not been validated. The current NAOqi path is read-only and physical motion remains disabled.
-9. **Security and data governance:** the development system is not automatically suitable for public deployment or participant data. Authentication, authorization, retention, backup and threat-model checks are deployment gates.
-10. **Scope of software tests:** automated tests demonstrate specified software behaviour in a controlled environment; they do not establish real-world safety or effectiveness.
+### 7.1 Construct validity
+
+The benchmark scores agreement with authored labels. A match can confirm that implementation follows an intended design for a scenario. It does not settle whether the user’s emotional state was inferred correctly or whether the robot’s expression felt appropriate. Clarification and repair flags record implemented events rather than perceived understanding. The visual cue is a blendshape heuristic, and voice RMS is acoustic level. Neither was validated as an affect classifier. Browser speech events, controller wall-clock measurements and simulated motion time describe different processes.
+
+### 7.2 Internal validity and analysis scope
+
+The paired policy comparison used the same prompts, model identifier, browser, motion profile and target labels. The runs were sequential and each revision was observed once, leaving run-to-run variation and machine-load variation unmeasured. The revised package included both rule and prompt changes. Its observed differences cannot be attributed to an individual rule, model prompt or novel model capability. The observer rehearsal used repeated clips and yielded no observer with qualifying recovery trials in both strategies. It is useful for detecting workflow issues and potential stimulus confusions.
+
+### 7.3 External validity and deployment
+
+The benchmark uses 40 synthetic English scenarios and a balanced five-expression scope. Natural conversations can differ in language, ambiguity and prevalence of the tested labels. Simulated NAO motion and a browser viewport constrain the gestures, camera viewpoints and timing that users receive. Physical transfer requires a separate study, including robot-specific validation and an independently tested stop mechanism. Microphone and speaker performance, browser permissions, accessibility, and face-model downloads also depend on the target device and deployment.
+
+### 7.4 Human-subject evidence and governance
+
+The thesis has no approved participant outcome dataset. Appropriateness, naturalness, trust, and perceived synchrony cannot be inferred from controller logs or the two development rehearsals. Participant use requires a reviewed protocol, consent and withdrawal procedures, a frozen stimulus pack, device acceptance and tested data handling on a private deployment. Technical tests verify defined paths under the conditions recorded in the test evidence.
 
 ## 8. Conclusion and future work
 
@@ -374,7 +416,7 @@ The next technical comparison can hold the scenarios and gesture vocabulary fixe
 - Reference benchmark in [CSV](results/nao-expression-benchmark-v1.csv) and [JSON](results/nao-expression-benchmark-v1.json).
 - Paired rerun artifacts for the [baseline policy](results/nao-expression-paired-baseline.json) and [revised policy](results/nao-expression-paired-revised.json), with the change description in [pull request 15](https://github.com/hussnaingujjar733/emora-nao/pull/15).
 - [Benchmark procedure](EMOTION_BENCHMARK.md), [B/C pilot report](PILOT_RESULTS.md), and [pilot runbook](PILOT_RUNBOOK.md).
-- Proposed [interaction protocol](PROTOCOL.md) and [gesture repair workflow](GESTURE_REPAIR_STUDY.md).
+- Proposed [live interaction protocol](PROTOCOL.md), [silent gesture observer protocol](GESTURE_OBSERVER_PROTOCOL.md), and [operator workflow](GESTURE_REPAIR_STUDY.md).
 - Browser acceptance evidence: two development CSV exports, deduplicated by run and trial, for profile `gesture-repair-rehearsal-v1`. Section 5.5 reports aggregates. The raw exports were retained separately.
 
 The [BibTeX bibliography](references.bib) is available for citation managers. The [literature reference audit](REFERENCES.md) records the source used to check bibliographic metadata and distinguishes proceedings catalogue checks, author-maintained records, and works consulted through an accessible thesis.
@@ -382,6 +424,10 @@ The [BibTeX bibliography](references.bib) is available for citation managers. Th
 The original and paired benchmark reports record the same SHA-256 fingerprint for the frozen stimulus profile. The JSON artifacts also preserve timestamps, model and browser identifiers, condition, per-case outcomes, and timing samples. The links above are relative to the repository's `thesis/` directory.
 
 ## Appendix B. Future participant study
+
+The silent gesture study first requires independent calibration to identify plausible misreadings and a fair fixed alternate for each retained starting clip. The main comparison would then use the frozen media, match target and view within each pair, balance strategy assignment and record first and second labels without correctness feedback. The full protocol defines eligibility, the study-session script, missingness and the paired outcome.
+
+The primary report would state the numbers of observers enrolled, started, completed, withdrawn and eligible for paired analysis. The tables would give initial recognition by view, eligible errors and recoveries in each assigned strategy, the observer-paired difference and uncertainty, confusion counts, and technical failures. Actual targeted selections and fixed fallbacks would be reported alongside the assigned-strategy result. A participant needs an eligible case in both strategies to contribute to the paired estimate. The study could complete with too few such observers for a precise estimate, so sample planning must use eligibility as well as recruitment counts.
 
 - Supervisor approves the final research question, conditions and frozen protocol.
 - Institutional ethics review is approved before recruitment or participant data collection.
