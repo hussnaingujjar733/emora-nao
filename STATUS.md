@@ -106,7 +106,7 @@ The independent evaluation runner presents two silent NAO clips on every trial. 
 
 If WebM playback fails in rehearsal, participants can play an H.264 MP4 copy and continue the current trial. The approved study pack still serves only its checksum-verified WebM clips.
 
-The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
+The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md). The [draft observer protocol](thesis/GESTURE_OBSERVER_PROTOCOL.md) specifies independent calibration, participant procedures, paired recovery and missing-response handling for review before recruitment.
 
 ## Thesis manuscript
 

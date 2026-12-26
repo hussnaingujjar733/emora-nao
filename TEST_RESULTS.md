@@ -274,3 +274,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Counted approximately 4,400 Chapter 2 prose words after expanding the six thematic sections. The additions compare study designs and outcomes and explain what the proposed fixed-alternate comparison can identify.
 - Parsed the companion BibTeX library with Pandoc. Its 46 unique works, 35 DOIs and 45 URLs match the numbered reference list. A standalone BibTeX build using `plain.bst` rendered all 46 records.
 - Compiled the full thesis with pdfLaTeX and XeLaTeX. Both produced a 41-page A4 PDF. Checked that all six gap statements and the previous rehearsal results appear in the compiled thesis and tested the Overleaf archive with the bibliography included.
+
+## Silent-gesture observer protocol preparation
+
+- Ran the focused evaluation backend suite with paid API calls disabled. All six tests passed with the existing Starlette/AnyIO warning.
+- Matched all 16 bundled rehearsal WebM files against the manifest and inspected them with FFprobe. Each is a silent four-second VP9 clip. There are two initial clips per intended emotion and camera view. These checks cover development assets. The frozen participant pack requires independent calibration and target-device acceptance.
