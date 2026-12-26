@@ -4,7 +4,7 @@ The project contains an A4 thesis layout for **EMORA-NAO 2.0 — LLM-Assisted Em
 
 ## Open in Overleaf
 
-Upload the project ZIP with `main.tex`, `THESIS_BODY.tex`, and the `figures/` directory at its root. If working from this repository, copy those files from `thesis/overleaf/` into a new project. Set **main.tex** as the main document and recompile. Both the default **pdfLaTeX** and **XeLaTeX** work. The generated body and figures are included, so the Overleaf build only needs LaTeX.
+Upload the project ZIP with `main.tex`, `THESIS_BODY.tex`, and the `figures/` directory at its root. If working from this repository, copy those files from `thesis/overleaf/` into a new project. Set **main.tex** as the main document and recompile. Both the default **pdfLaTeX** and **XeLaTeX** work. The generated body and figures are included, so the Overleaf build only needs LaTeX. The ZIP also includes the companion `references.bib` for direct use in citation managers or another Overleaf project. The compiled thesis takes its numbered reference list from the generated body.
 
 ## Build and update locally
 

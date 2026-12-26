@@ -268,3 +268,9 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Checked that the 46 bibliography entries and the chapter's numbered citations match exactly. The six substantive sections use 7–9 sources apiece and each ends by relating the evidence gap to EMORA. Verified 35 DOI links are listed and 10 works are dated 2025 or 2026. No citation placeholders remain.
 - Recorded the basis for citation verification in `thesis/REFERENCES.md`. This distinguishes publisher catalogue and abstract checks, author-maintained records, full-thesis reading, and secondary corroboration. Some legacy publisher pages were unavailable.
 - Regenerated the portable Overleaf body and compiled it with both pdfLaTeX and XeLaTeX via Latexmk. Both produced a 37-page A4 PDF. Checked the six gap statements and the existing rehearsal results in the compiled output and tested the Overleaf ZIP.
+
+## Critical synthesis and reusable thesis bibliography
+
+- Counted approximately 4,400 Chapter 2 prose words after expanding the six thematic sections. The additions compare study designs and outcomes and explain what the proposed fixed-alternate comparison can identify.
+- Parsed the companion BibTeX library with Pandoc. Its 46 unique works, 35 DOIs and 45 URLs match the numbered reference list. A standalone BibTeX build using `plain.bst` rendered all 46 records.
+- Compiled the full thesis with pdfLaTeX and XeLaTeX. Both produced a 41-page A4 PDF. Checked that all six gap statements and the previous rehearsal results appear in the compiled thesis and tested the Overleaf archive with the bibliography included.
