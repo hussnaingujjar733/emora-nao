@@ -108,11 +108,11 @@ If WebM playback fails in rehearsal, participants can play an H.264 MP4 copy and
 
 The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md).
 
-## Thesis manuscript draft
+## Thesis manuscript
 
-`thesis/THESIS_DRAFT.md` provides a complete first-pass academic manuscript structure for the multimodal HRI prototype and Webots simulation scope, including literature review, research questions, engineering hypotheses, methodology, software-only results, discussion, limitations, references and appendices. It explicitly does not claim participant outcomes or physical NAO validation. Institutional formatting, supervisor review, source-record verification and any ethics-approved human study are still required before submission.
+The [manuscript](thesis/THESIS_DRAFT.md) evaluates LLM-assisted expression selection and delivery in Webots. It distinguishes the 13 December reference benchmark, the paired baseline and revised policy runs, and the synthetic gesture-evaluation rehearsal. The paired run records and figures accompany the manuscript. Human outcomes and physical NAO remain outside the reported evidence.
 
-A provisional A4/12pt/1.5-spacing Overleaf project is available in `thesis/overleaf/`; it names ESILV Paris but is not verified or endorsed as the school's official format. Confirm the ESILV handbook/template before final submission.
+The [Overleaf project](thesis/overleaf/README.md) includes an A4 cover, compiled-source layout, and figures. It uses a generic academic layout. ESILV submission formatting remains to be verified against institutional requirements.
 
 ## Windows desktop launcher and local media
 

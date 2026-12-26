@@ -1,23 +1,12 @@
-# EMORA-NAO 2.0: A Privacy-Aware Multimodal Human-Robot Interaction Prototype with Webots Simulation
-
-## Thesis manuscript draft
-
-- **Author:** [Student name]
-- **Institution:** ESILV Paris — [Department / track]
-- **Programme:** [Degree programme]
-- **Supervisor:** [Supervisor name]
-- **Submission date:** [Date]
-**Draft status:** Evidence-based technical thesis draft for ESILV Paris; institutional formatting, source verification and supervisor review are still required.
-
-> This draft reports the software and simulation evidence currently present in the repository. It does not report a human-participant experiment, validated emotion recognition, or physical NAO movement. Those outcomes must not be inferred from the software benchmark.
+# EMORA-NAO 2.0 — LLM-Assisted Emotional Expression on a Simulated NAO
 
 ## Abstract
 
-This thesis presents EMORA-NAO 2.0, a multimodal human-robot interaction (HRI) research prototype that studies uncertainty-aware dialogue and conversational repair using a simulated NAO robot. The system accepts typed language, optionally transcribed speech, and an explicitly enabled laptop-camera expression cue. Its interaction policy separates provisional user-affect interpretation from robot expression, prioritizes textual self-report, asks for clarification when cues are uncertain, and restricts simulated gestures to an allowlist. Webcam inference is performed locally in the browser; the system transmits a derived cue and score rather than camera frames. Voice recordings are submitted to the configured transcription service, while raw audio and transcripts are not retained in the interaction event store. Webots R2025a supplies the simulated NAO V5 and controller-confirmed motion; a robot-adapter boundary reports capabilities while keeping physical NAO movement disabled.
+A social robot must select an expression that fits a conversation and execute it in a way that can be observed and evaluated. This thesis presents EMORA-NAO 2.0, a browser-based system that combines a local language model with an uncertainty-aware policy and a reviewed gesture library for a Webots NAO V5. The model contributes dialogue and provisional affect interpretation. A local policy resolves competing cues and maps the resulting robot expression to an approved gesture. The Studio records model decisions and simulator acknowledgements separately. Optional speech transcription and browser-local visual cues provide additional inputs with different data-handling boundaries.
 
-Evaluation comprises software tests, a deterministic 20-turn B/C rehearsal, and a single 40-case synthetic Condition C benchmark using a local Qwen3 0.6B model, Chromium and Webots. All 40 benchmark motions completed, while the selected robot expression matched the authored target in 24 cases (60%; macro-F1 0.626). Clarification and repair policy outcomes matched 38/40 and 39/40 cases respectively. Median backend response time was 3,698.6 ms; instrumented browser speech-start-to-observed-motion-start was 223.5 ms and server queue-to-motion-start was 144.5 ms. These are single-run software measurements, not user-study results. No participant ratings were collected. The findings demonstrate an operational simulation and expose recognition errors, but do not establish improved appropriateness, trust, naturalness, or human emotion-recognition accuracy.
+The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. A separate browser acceptance rehearsal captured all 16 gesture labels in one completed run and identified two clips for further calibration. The benchmark data are authored test cases. The rehearsal provides descriptive workflow evidence for the simulated system.
 
-**Keywords:** human-robot interaction, conversational repair, uncertainty, multimodal interface, affective computing, Webots, NAO, privacy-aware design
+**Keywords** LLM-assisted robotics, emotional expression, human–robot interaction, conversational repair, Webots, NAO
 
 ## 1. Introduction
 
@@ -31,44 +20,23 @@ Emotion-related inputs require particular caution. A text phrase, acoustic level
 
 ### 1.2 Problem statement
 
-The engineering problem is to integrate dialogue, optional speech transcription, an opt-in camera cue, an uncertainty/repair policy, and robot simulation into a testable research workflow without allowing uncertain affect estimates to directly control unrestricted robot motion. A second problem is evidential: a successful system demonstration is not by itself evidence that a robot is more appropriate, natural, trustworthy, or emotionally accurate for human users.
+An LLM can interpret indirect expressions in dialogue, yet its judgement may conflict with an explicit self-report or with the interaction context. A robot also has a limited expressive vocabulary. An input label such as fear or frustration may therefore map to a supportive robot expression such as concern. This system needs a repeatable way to select an expression, handle ambiguity, and verify that the selected movement completed. A successful controller event demonstrates motion delivery. Agreement with the intended expression must be measured independently.
 
-### 1.3 Aim and objectives
+Regular access to physical NAO hardware was unavailable during the internship in Aix-en-Provence. Webots supplied a repeatable NAO V5 environment with a controlled gesture library and camera. Simulation enabled repeated tests of policy and motion with an unchanged embodiment. Transfer to physical hardware remains a separate validation task.
 
-The aim is to design and technically evaluate a privacy-aware multimodal HRI prototype for uncertainty-aware dialogue and conversational repair in Webots.
+### 1.3 Aim and research questions
 
-The objectives are to:
+The aim is to design and technically evaluate an LLM-assisted system that expresses emotions through reviewed simulated NAO gestures. The implementation separates provisional user affect from robot expression and maintains a controller-level record of what was executed.
 
-1. Specify a modular interaction architecture for text, voice transcription, optional local visual cues, dialogue policy, and robot simulation.
-2. Implement A/B/C session conditions while keeping affect interpretation and robot-expression selection distinct.
-3. Provide clarification and repair behaviours for uncertain or corrected turns.
-4. Constrain simulated motion to reviewed gesture identifiers and report execution separately from selection.
-5. Record reproducible interaction and timing evidence without storing raw camera frames or transcripts in the research event store.
-6. Evaluate software-policy conformance and simulated motion on frozen software rehearsal profiles, and state the limits of those results.
+**Primary question.** How accurately does the combined local model and affect policy select and deliver predefined expressions on a frozen benchmark for a simulated NAO?
 
-### 1.4 Research questions
+**RQ1.** How can structured language-model output, text, transcribed speech, and optional visual cues be integrated into a bounded expression-selection workflow?
 
-**RQ1.** How can optional text, transcribed voice, and local visual-expression cues be integrated into an uncertainty-aware dialogue system while preserving user control and limiting the transfer of raw media?
+**RQ2.** How does the revised affect policy change expression delivery, clarification, and correction agreement when the model, test cases, and gesture vocabulary are held fixed?
 
-**RQ2.** To what extent does the implemented Condition C policy match the authored affect, clarification, repair, and robot-expression expectations in a frozen synthetic software benchmark?
+**RQ3.** How consistently can the simulator complete selected gestures and link their timing to the original dialogue turn?
 
-**RQ3.** Can the selected allowlisted Webots motion be queued, completed, and linked to browser and server timing records in the simulated interaction workflow?
-
-These questions concern system design and software/simulation behaviour. They do not ask whether human participants prefer Condition C or whether a model accurately recognizes real people's emotions.
-
-### 1.5 Engineering hypotheses
-
-The evaluation uses the following falsifiable engineering hypotheses rather than hypotheses about human perception:
-
-- **H1 — Policy conformance:** On the frozen 40-case benchmark, the system will match the expected clarification and repair outcomes on at least 36 cases in each category.
-- **H2 — Motion delivery:** Every benchmark case with a selected allowlisted gesture will receive a completed Webots controller event for that selected gesture.
-- **H3 — Modality boundary:** In the tested implementation, camera frames will remain in browser-local processing, while only a bounded derived cue and score can be attached to an interaction; A/B conditions and named scenarios will remain unaffected by that cue.
-
-H1's threshold is an engineering acceptance threshold chosen for this software evaluation; it is not a clinically or socially validated threshold. H3 is verified by implementation inspection and software tests, not by a network-security audit.
-
-### 1.6 Scope and delimitations
-
-The evaluated robot is the Webots R2025a NAO V5 simulation. The physical NAOqi adapter is an identity/probe and safety boundary; it does not execute physical movement. The webcam cue is opt-in and browser-local, but its accuracy, usability and fairness have not been validated on real participants. Voice is transcribed by an offline recognizer when available; normalized RMS voice energy is an acoustic level measure, not an emotion classifier. The frozen benchmark uses authored synthetic English text and one reported software run. Human-participant testing, real-world affect validation, a physical-robot experiment, and claims of improved user outcomes are outside the evidence in this draft.
+The engineering evaluation uses predefined target labels and controller events. Human recognition of a gesture, perceived appropriateness, and the standalone contribution of the model require separate controlled comparisons.
 
 ## 2. Literature review
 
@@ -96,15 +64,21 @@ ISO 9241-210 describes human-centred design activities for interactive systems [
 
 For this prototype, relevant safeguards include opt-in camera analysis, browser-local frame inference, bounded input schemas, a reviewed gesture registry, separation of user affect from robot expression, deterministic fallback, paid-model calls disabled by default, and documentation of unverified device behaviour. Before participant use, these software safeguards must be supplemented by institutional ethics review, informed consent, a data-management plan, access control and a tested deployment.
 
-### 2.5 Research gap and contribution
+### 2.5 Expressive movement and simulated NAO
 
-The project does not claim a new general emotion-recognition method. Its contribution is a reproducible engineering prototype that connects uncertainty-aware dialogue and repair to a simulated robot, with optional media inputs and event-level playback telemetry. The study gap addressed here is practical integration and bounded technical evaluation. Whether this integration improves perceived interaction quality remains an open empirical question.
+Erden and Uğur investigated emotional postures on NAO, while Beck and colleagues studied how children interpret emotional body language shown by a humanoid robot [13, 14]. These studies motivate two distinct measures. A controller can report that it executed an intended pose. An observer can still interpret that pose as another emotion. A technical prototype can verify the first measure with logs and can prepare stimuli for the second.
+
+Rigat's master's thesis compared physical NAO and an aligned Unity representation across 24 participants and 12 emotional gestures [15]. It reported 77.8% recognition in the physical condition and 75.7% in the virtual condition, with no statistically significant difference in that sample. Effects in other simulator, clip, and viewer populations remain open. Rigat's methodology provides a direct precedent for measuring NAO gesture perception and a reference for a future transfer study.
+
+### 2.6 Research contribution
+
+EMORA contributes a reproducible software workflow for LLM-assisted expression selection and delivery under a reviewed gesture vocabulary. The evaluation follows the decision from conversation to provisional affect, selected robot expression, and controller completion. A paired benchmark compares two affect policies on the same local model and stimuli. The project also implements a separate blind gesture-repair evaluation flow. In that planned comparison, a second gesture can be selected using the observer's reported misreading while the intended robot emotion stays fixed. The present thesis evaluates software operation and reserves the observer comparison for future participant work.
 
 ## 3. System design
 
 ### 3.1 Architecture
 
-The system comprises five logical layers:
+The system comprises five logical layers. Figure 3.1 shows the execution path and the two media data boundaries.
 
 1. **Input:** typed text; browser microphone capture followed by server-side transcription; optional webcam stream.
 2. **Interpretation and dialogue:** local affect rules, session condition, clarification/repair policy, and deterministic or structured dialogue provider.
@@ -112,9 +86,21 @@ The system comprises five logical layers:
 4. **Robot execution:** mock adapter for API tests and a Webots controller for simulated motion. The NAOqi physical adapter reports identity/capabilities but does not move the robot.
 5. **Telemetry and evaluation:** SQLite event records, playback timings, versioned scenarios, benchmark runner, and CSV/JSON exports.
 
+![EMORA data flow. The browser derives optional visual cues locally. The server combines dialogue and provisional affect, selects an approved expression, and records the simulated controller outcome.](overleaf/figures/architecture.png)
+
 ### 3.2 Conditions and interaction policy
 
 Condition A supplies scripted neutral interaction. Condition B uses the selected dialogue configuration with neutral expressive behaviour. Condition C enables provisional affect adaptation, uncertainty-triggered clarification, and repair after an explicit correction. Conditions are fixed per session. The structured model provider cannot issue direct robot commands; local policy selects only allowlisted gestures.
+
+| Condition | Dialogue provider | Expression policy |
+| --- | --- | --- |
+| A | Scripted | Neutral |
+| B | Configured provider | Neutral |
+| C | Configured provider | Provisional affect, clarification, repair, and reviewed expression |
+
+When enabled, Qwen3 0.6B runs through a loopback llama.cpp endpoint. The structured response supplies dialogue and provisional affect information. A direct self-report, explicit correction, contradictory cues, or uncertainty can lead the local policy to override the response or choose clarification. The resulting interpretation is mapped to a robot expression and a registered gesture identifier. Model errors can fall back to deterministic dialogue. Provider and fallback fields remain available in the event evidence.
+
+For example, a clearly stated worry can produce the robot expression Concern. Relief may map to the Joy motion in the reviewed vocabulary. The logged human-affect and robot-expression labels remain distinct. The browser can coordinate a motion with speech playback, and the Webots controller supplies a separate completion event.
 
 The visual cue is restricted to four coarse categories (joy, sadness, anger, surprise) with a score threshold and separation margin. Repeated detections are used for temporal smoothing. When the score is strong and the text is neutral and unambiguous, a standalone Condition C interaction may ask a neutral clarification. A/B, named scenarios, clear textual affect and corrections take precedence.
 
@@ -132,11 +118,11 @@ The adapter metadata interface describes robot type, capabilities, connectivity 
 
 ### 4.1 Study type
 
-This work is a design-and-evaluate software engineering study with a simulation-based technical evaluation. It is not a human-participant experiment. The evaluation combines automated tests, a deterministic workflow rehearsal, and a frozen synthetic benchmark. Results are descriptive and are not treated as inferential evidence about users.
+The thesis uses a design-and-evaluate engineering method. Its completed evidence comprises automated checks, a deterministic workflow rehearsal, a frozen synthetic benchmark, a paired software comparison, and a browser acceptance rehearsal. The software comparisons use scripted turns or scenarios as observations. The browser rehearsal records two emotion labels per completed trial. The findings are descriptive and scoped to the tested profiles and deployments.
 
 ### 4.2 Software and test environment
 
-The benchmark report records Webots R2025a with the official NAO V5 model, local `qwen3-0.6b-q4_k_m`, and Chromium 156.0.8078.79. The captured benchmark timestamp is 13 December 2026. Paid API requests were disabled. Browser speech events were instrumented; they are not observations of audible speech or a participant's perceived synchrony. Backend unit and integration tests, a TypeScript/production build, and targeted browser tests were also used; exact test evidence and known failures are listed in `TEST_RESULTS.md`.
+The benchmark used Webots R2025a with the official NAO V5 and Chromium 156.0.8078.79. The model was the local `qwen3-0.6b-q4_k_m` configuration. Paid model requests were disabled. Browser speech events were instrumented. The local execution environment provides functional timing evidence for the software event path. Audio heard by users, speaker-to-motion synchrony, and physical robot latency require target-device measurements.
 
 ### 4.3 Frozen B/C rehearsal
 
@@ -144,9 +130,11 @@ The deterministic rehearsal profile `simulated-nao-bc-v1` defines two scenarios 
 
 ### 4.4 Frozen Condition C benchmark
 
-The `nao-expression-benchmark-v1` profile contains 40 authored synthetic English cases, eight cases for each of five intended robot expressions: neutral, joy, concern, surprise and excitement. Cases include direct and indirect expressions, mixed cues, negation and two corrections with prior context. Each case starts a fresh Condition C session except for the context explicitly encoded in correction cases. The labels were authored before the run; they are software target labels, not independently annotated human affect.
+The `nao-expression-benchmark-v1` profile contains 40 authored English cases, eight for each intended robot expression: neutral, joy, concern, surprise, and excitement. Cases include direct and indirect statements, mixed cues, negation, and corrections with prior context. Each case uses a fresh Condition C session except for the context supplied in correction cases. The runner submits each case in Chromium, invokes speech and Webots playback, and verifies the controller and linked export records. The target labels were authored for software checking.
 
-The Chromium runner sends each case through the Studio, triggers instrumented speech and Webots playback, and reads the controller and linked export records. The report stores per-case outputs, errors, provider/model, timings, confusion matrices and the profile hash. The single captured run had 40 attempts and no trial errors or model fallbacks.
+The reference run was captured on 13 December 2026 using interaction revision `c9b75b6`. On 21 December, a separate pair of runs compared baseline `ab24e0d` and the revised interaction policy reviewed in pull request 15. Both paired runs used the same profile hash, model identifier, browser version, and Webots motion profile. A separate set of 13 synthetic utterances guided development. The revised policy added support for first-person indirect surprise and anticipation and constrained third-person interpretations. The comparison attributes changes to the complete policy revision, which included local rule and prompt changes.
+
+The archived JSON reports include case IDs, intended and selected expressions, motion outcomes, clarification, repair, model identity, and per-case timing. Appendix A lists the original and paired run artifacts.
 
 ### 4.5 Measures
 
@@ -157,11 +145,11 @@ The Chromium runner sends each case through the Studio, triggers instrumented sp
 - **Motion completion:** whether the Webots controller confirmed the queued clip as completed.
 - **Timing:** backend response time; browser speech-start to browser-observed motion start; server queue-to-start; and Webots simulated clip duration. These clocks are reported separately.
 
-Accuracy and macro-F1 are descriptive for this fixed benchmark. No p-values or confidence intervals are reported because this is one small, authored software test set, not a sample from a defined population.
+Scores are reported as counts, proportions, and macro-F1 on the authored profile. The paired comparison matches cases by identifier and counts changes in correct delivery. Results describe the fixed stimulus set. Its deliberate class balance and authored labels limit inference to natural conversations.
 
 ### 4.6 Ethics and data handling
 
-No participant recruitment, human ratings, or participant data collection is reported. Therefore, no ethics approval is claimed. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
+No recruited-participant data enter the analysis. The browser rehearsal used the development workflow for acceptance testing. No ethics approval is claimed for a participant study. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
 
 ## 5. Results
 
@@ -169,30 +157,54 @@ No participant recruitment, human ratings, or participant data collection is rep
 
 The versioned rehearsal processed 20 turns: 10 in B and 10 in C. The B turns produced no clarifications or repairs; the C turns produced two clarifications and four repairs, matching the fixed profile's intended events. All 20 turns produced expected gestures and completed simulated motion, with linked speech and controller export records. Median backend response time was 0.52 ms in B and 0.61 ms in C; median Webots queue-to-start was 116.5 ms and 232.5 ms respectively. These response measurements describe a deterministic local rehearsal and should not be compared directly with the Qwen benchmark's multi-second response times.
 
-### 5.2 Condition C synthetic benchmark
+### 5.2 Reference benchmark and timing
 
-All 40 attempts completed a Webots clip, with zero recorded trial errors and zero model fallbacks. The selected expression and completed expression matched the authored target in 24/40 cases (60%). Robot-expression macro-F1 was 0.626. User-affect agreement was 24/40 (60%) and user-affect macro-F1 was 0.645. The policy matched expected clarification on 38/40 cases and expected repair on 39/40 cases.
+In the 13 December reference run, Webots completed all 40 selected clips. Correct delivery matched the target expression in 24 cases (60%). Robot-expression macro-F1 was 0.626. The provisional user-affect label matched 24 cases, with macro-F1 0.645. Clarification agreed on 38 cases and repair on 39. There were zero recorded trial errors and model fallbacks. All 16 expression misses selected Neutral in this run. Many occurred in indirect Surprise and Excitement cases.
 
-| Intended robot expression | Correctly delivered | Motion completed |
-| --- | ---: | ---: |
-| Neutral | 8/8 | 8/8 |
-| Joy | 5/8 | 8/8 |
-| Concern | 5/8 | 8/8 |
-| Surprise | 3/8 | 8/8 |
-| Excitement | 3/8 | 8/8 |
-
-All 16 expression misses selected neutral. The benchmark report notes that all five indirect-surprise cases and all five indirect-excitement cases were classified as neutral in this run. This is an observed weakness on the frozen cases, not a general estimate of performance on natural conversation.
-
-| Timing measure | n | Median (ms) | 95th percentile (ms) |
+| Timing measure in the 13 December run | Observations | Median (ms) | 95th percentile (ms) |
 | --- | ---: | ---: | ---: |
 | Backend response | 40 | 3,698.6 | 4,940.7 |
-| Instrumented browser speech-start to observed motion-start | 40 | 223.5 | 437.0 |
-| Server Webots queue-to-start | 40 | 144.5 | 275.0 |
-| Webots clip duration (simulator time) | 40 | 672.0 | 1,600.0 |
+| Instrumented browser speech start to observed motion start | 40 | 223.5 | 437.0 |
+| Server Webots queue to motion start | 40 | 144.5 | 275.0 |
+| Webots clip duration in simulator time | 40 | 672.0 | 1,600.0 |
 
-### 5.3 Software and browser verification
+### 5.3 Paired affect-policy comparison
 
-Repository evidence records 131 backend tests passing after the later deployment-tuning change. The production frontend build passed, with an existing large 3D-bundle warning. Four targeted browser checks passed for device selection/cleanup, face-cue fallback and blendshape discrimination. In the complete 34-test browser run recorded for the multimodal milestone, 28 passed and six failed before microphone recording began because the test environment did not provide the required file-backed virtual microphone. External model/runtime hosts were unavailable in that environment, so live face-model inference was not verified there. These caveats must accompany any summary of test status.
+The 21 December baseline independently reproduced the reference run's aggregate expression delivery score. The revised policy delivered the intended expression in six additional cases, a difference of 15 percentage points on this profile. One additional Surprise case and five additional Excitement cases matched. No case that was delivered correctly in the paired baseline became incorrect in the revised run. Clarification agreement declined by one case and repair stayed unchanged. Controller completion remained 40 of 40 in each run.
+
+![Correctly delivered expressions by authored target on the paired 21 December runs. Each expression has eight cases.](overleaf/figures/paired-expressions.png)
+
+| Measure | Paired baseline | Revised policy |
+| --- | ---: | ---: |
+| Correct expression delivered | 24/40 (60%) | 30/40 (75%) |
+| Robot-expression macro-F1 | 0.626 | 0.744 |
+| Clarification agreement | 38/40 | 37/40 |
+| Repair agreement | 39/40 | 39/40 |
+| Completed Webots clips | 40/40 | 40/40 |
+| Median backend response time | 2,330.4 ms | 2,682.9 ms |
+
+The revised policy still missed three Joy, three Concern, and four Surprise cases. The timing figures in this table describe the separate paired runs. A single observed difference in runtime does not identify a causal latency cost of the policy.
+
+### 5.4 Software verification and gesture-evaluation rehearsal
+
+At application revision `c53608c`, 132 backend tests, all 36 Chromium tests, and the production frontend build passed. The browser tests used virtual media and instrumented speech. Earlier multimodal checks exercised device selection, track cleanup, score gating, and fallback when the external face-model assets could not be loaded. The tests verify specified branches of the implementation. Successful on-device visual inference and actual microphone and speaker performance require target-device checks.
+
+The blind gesture-evaluation workflow was rehearsed with synthetic responses at the gesture-study revision `7164b6b`. Four complete eight-trial runs exercised 64 recorded Webots clip playbacks. The verification covered matching of second clips to the assigned strategy, resume after reload, an injected media error, and CSV and JSON agreement. This rehearsal establishes that the study software can deliver and record both strategies.
+
+### 5.5 Browser acceptance rehearsal on Azure
+
+A CSV export from the Azure deployment captured two runs of `gesture-repair-rehearsal-v1`. One run recorded a playback failure on its first clip and contained no emotion responses. The complete run contained eight paired trials and 16 saved emotion labels, with no playback failure reported. The export does not identify the codec or record whether the MP4 fallback was selected.
+
+| Outcome in the completed run | Observed |
+| --- | ---: |
+| Completed paired trials | 8/8 |
+| Saved emotion labels | 16/16 |
+| First labels matching the intended emotion | 6/8 (75.0%) |
+| Second labels matching the intended emotion | 5/8 (62.5%) |
+| Incorrect first label followed by a correct second label | 0/2 |
+| Correct first label followed by an incorrect second label | 1/6 |
+
+Five pairs matched the intended emotion at both stages. In a three-quarter view, Concern was labelled Surprise for both the original and early variants. The same early front-view Joy clip appeared as the second clip in two trials and was labelled Unclear both times. These observations identify clips to review before freezing a study pack. Six second clips were selected as matched fillers and two as fallbacks. This single completed acceptance run with repeated stimuli cannot estimate the effect of confusion-aware gesture repair or recognition accuracy in a participant population.
 
 ## 6. Discussion
 
@@ -204,24 +216,24 @@ The face classifier computes simple averages over selected blendshapes and uses 
 
 ### 6.2 RQ2: affect, clarification and repair conformance
 
-H1 was met on the specified synthetic benchmark thresholds: clarification matched 38/40, and repair matched 39/40. The 24/40 expression agreement, macro-F1 of 0.626, and systematic neutral errors for indirect surprise/excitement reveal that meeting policy-flag thresholds does not mean affect interpretation is reliable. The benchmark is useful for regression detection because prompts and expected outputs are frozen; it is not representative of spontaneous human speech and the expected labels are authored rather than independently validated.
+The paired increase from 24 to 30 correctly delivered expressions was concentrated in indirect anticipation and surprise cases, which were the intended targets of the revision. The decline in clarification agreement illustrates a trade-off when the policy commits to an affect label more readily. The comparison holds the deployed model constant, so it measures the effect of the revised combined policy. A matched comparison with a rules-only provider would be required to estimate the model’s independent contribution.
 
 The 20-turn rehearsal shows that B and C software paths can preserve condition ordering and exercise repair logic. Because its dialogue is deterministic and prompts are fixed, it provides no evidence that adaptive interaction improves perceived appropriateness or trust.
 
 ### 6.3 RQ3: simulated motion and timing
 
-H2 was met for the captured benchmark: all 40 selected clips completed, while only 24 were the expected expression. This separates delivery reliability from interpretation quality. The timing measures demonstrate how browser observation, server queueing and simulator time can be logged, but browser speech was instrumented and Webots duration uses simulator time. They do not measure acoustic onset, human-perceived synchrony, or physical-robot latency.
+All 40 selected clips completed in each recorded benchmark run. Expression delivery remained imperfect even when controller completion was universal. Browser observation, server queueing, and simulator time are linked but distinct. Acoustic onset, perceived synchrony, and physical-robot latency require their own measurements.
 
 ### 6.4 Overall contribution
 
-The main contribution is an integrated and testable simulation workflow with explicit uncertainty and modality boundaries. It supports future controlled studies by freezing scenarios, logging condition and controller events, and separating mock, simulated and physical execution. Its most important negative result is that flawless motion execution can coexist with substantial expression-selection errors. Future evaluation should therefore keep interpretation quality, motion delivery and subjective human response as separate outcomes.
+The main contribution is an integrated and testable simulation workflow with explicit uncertainty and modality boundaries. It supports future controlled studies by freezing scenarios, logging condition and controller events, and separating mock, simulated and physical execution. Its central result is that 40 of 40 motions can complete while the intended expression is delivered in only 24 or 30 cases, depending on the policy. Future evaluation should therefore keep interpretation quality, motion delivery and subjective human response as separate outcomes.
 
 ## 7. Limitations
 
 1. **Synthetic prompts:** the 40 benchmark items are authored English examples, not a naturalistic or independently labelled corpus.
-2. **Single software run:** no repeated seeds, model variation, independent coder agreement, statistical uncertainty or external replication are reported.
-3. **Limited classes and policy:** the prototype supports a small fixed emotion/expression mapping and conservative local rules; this is not broad emotion understanding.
-4. **No participants:** there are no ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
+2. **Limited repetition:** the reference run and two paired runs provide descriptive evidence. Repeated trials across seeds, model settings, independently annotated cases, and other environments are needed to assess stability.
+3. **Limited classes and policy:** the prototype uses a small fixed mapping and conservative affect rules. Its performance is specific to the expression vocabulary and scenario distribution tested.
+4. **No recruited participants:** the single acceptance rehearsal provides descriptive gesture labels. There are no participant ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
 5. **No validated multimodal recognition:** webcam blendshapes are heuristic; RMS energy is not prosody-based emotion recognition; no cross-modal human-label study has been conducted.
 6. **Deployment dependence:** model loading depends on network-accessible pinned assets unless packaged locally. Device permissions, secure-origin behaviour, cloud audio processing and accessibility require target-environment checks.
 7. **Timing validity:** instrumented browser speech events and simulator clocks are not equivalent to real audible speech or human perception.
@@ -231,18 +243,18 @@ The main contribution is an integrated and testable simulation workflow with exp
 
 ## 8. Conclusion and future work
 
-EMORA-NAO 2.0 demonstrates a privacy-conscious, uncertainty-aware multimodal HRI software prototype connected to a Webots NAO V5 simulation. It integrates text policy, offline voice transcription, an opt-in browser-local expression cue, clarification and repair, allowlisted gestures, controller-confirmed simulation, and structured telemetry. The frozen software benchmark achieved complete motion delivery but only 60% correct expression delivery on its authored 40-case set. This supports a bounded engineering conclusion: the simulation and logging workflow is operational, while interpretation errors remain visible and human-facing benefit is untested.
+EMORA-NAO 2.0 delivers a traceable route from LLM-assisted dialogue to emotional gestures on a simulated NAO V5. The model contributes a reply and provisional affect interpretation within a policy that handles uncertainty and keeps motion commands restricted to reviewed gestures. The application preserves the selected expression and simulated completion as independent outcomes. This makes errors observable at the correct point in the pipeline.
 
-The next steps are to (1) repeat the benchmark across controlled model/runtime configurations and extend an independently reviewed development set; (2) complete laptop/device acceptance and verify the deployed data path; (3) finalize a human-participant protocol, validated measures, sample-size rationale and analysis plan with the supervisor; (4) obtain institutional ethics approval before recruiting; and (5) treat physical NAO integration as separate future work requiring lab supervision, robot-specific reviewed behaviours and a verified emergency stop. Until those steps are complete, no claim of improved human outcomes or physical-robot readiness is justified.
+With the local Qwen model and the gesture library held fixed, the revised policy improved correct expression delivery from 24 to 30 of 40 paired cases. Most gains came from anticipation cases. Clarification agreement fell by one case, repair agreement was stable, and the simulated controller completed all motions. The evidence supports a functional engineering contribution for the chosen Webots workflow and test profiles.
+
+The next technical comparison can hold the scenarios and gesture vocabulary fixed while comparing LLM-assisted and rules-only selection. The observer study should first review the Concern and Joy clips flagged in the acceptance rehearsal. It can then isolate the value of a viewer’s first guess by comparing an independently calibrated fixed alternate against a confusion-specific alternate. Its evaluation should use approved participant procedures, a frozen stimulus pack, balanced assignment, and a stated handling of missing responses. A later physical NAO replication would require separate hardware validation and supervision.
 
 ## References
-
-Reference entries below use standard bibliographic metadata and DOI/publisher links where available. Verify each record and apply the institution's required citation style before submission.
 
 1. Breazeal, C. (2003). Toward sociable robots. *Robotics and Autonomous Systems, 42*(3–4), 167–175. https://doi.org/10.1016/S0921-8890(02)00373-1
 2. Dautenhahn, K. (2007). Socially intelligent robots: Dimensions of human–robot interaction. *Philosophical Transactions of the Royal Society B: Biological Sciences, 362*(1480), 679–704. https://doi.org/10.1098/rstb.2006.2004
 3. Barrett, L. F., Adolphs, R., Marsella, S., Martinez, A. M., & Pollak, S. D. (2019). Emotional expressions reconsidered: Challenges to inferring emotion from human facial movements. *Psychological Science in the Public Interest, 20*(1), 1–68. https://doi.org/10.1177/1529100619832930
-4. D’Mello, S. K., & Kory, J. (2015). A review and meta-analysis of multimodal affect detection systems. *ACM Computing Surveys, 47*(3), Article 43. https://doi.org/10.1145/2682899.2682956
+4. D’Mello, S. K., & Kory, J. (2015). A review and meta-analysis of multimodal affect detection systems. *ACM Computing Surveys, 47*(3), Article 43. https://doi.org/10.1145/2682899
 5. Goodrich, M. A., & Schultz, A. C. (2007). Human–robot interaction: A survey. *Foundations and Trends in Human–Computer Interaction, 1*(3), 203–275. https://doi.org/10.1561/1100000005
 6. Picard, R. W. (1997). *Affective computing*. MIT Press.
 7. Clark, H. H., & Brennan, S. E. (1991). Grounding in communication. In L. B. Resnick, J. M. Levine, & S. D. Teasley (Eds.), *Perspectives on socially shared cognition* (pp. 127–149). American Psychological Association. https://doi.org/10.1037/10096-006
@@ -251,34 +263,30 @@ Reference entries below use standard bibliographic metadata and DOI/publisher li
 10. International Organization for Standardization. (2019). *Ergonomics of human-system interaction—Part 210: Human-centred design for interactive systems* (ISO Standard No. 9241-210:2019). https://www.iso.org/standard/77520.html
 11. National Institute of Standards and Technology. (2023). *Artificial Intelligence Risk Management Framework (AI RMF 1.0)* (NIST AI 100-1). https://doi.org/10.6028/NIST.AI.100-1
 12. Association for Computing Machinery. (2018). *ACM Code of Ethics and Professional Conduct*. https://doi.org/10.1145/3274591
+13. Erden, Y. S., & Uğur, A. (2013). Emotional postures for the humanoid robot Nao. *International Journal of Social Robotics*, 441–456. https://doi.org/10.1007/s12369-013-0200-4
+14. Beck, A., et al. (2013). Interpretation of emotional body language displayed by a humanoid robot: A case study with children. *International Journal of Social Robotics*, 325–334. https://doi.org/10.1007/s12369-013-0193-z
+15. Rigat, M. L. G. (2025). *Social presence and emotional interaction: Comparing NAO robot and its digital twin* [Master’s thesis, University of Milan]. https://github.com/matteorigat/NAO/blob/master/Thesis_Rigat_Matteo_PDF_A.pdf
 
-## Appendices
+## Appendix A. Reproducibility artifacts
 
-### Appendix A. Reproducibility artifacts
+- [Condition C benchmark profile](emotion_benchmark_v1.json) and [B/C deterministic rehearsal profile](pilot_profile.json).
+- Reference benchmark in [CSV](results/nao-expression-benchmark-v1.csv) and [JSON](results/nao-expression-benchmark-v1.json).
+- Paired rerun artifacts for the [baseline policy](results/nao-expression-paired-baseline.json) and [revised policy](results/nao-expression-paired-revised.json), with the change description in [pull request 15](https://github.com/hussnaingujjar733/emora-nao/pull/15).
+- [Benchmark procedure](EMOTION_BENCHMARK.md), [B/C pilot report](PILOT_RESULTS.md), and [pilot runbook](PILOT_RUNBOOK.md).
+- Proposed [interaction protocol](PROTOCOL.md) and [gesture repair workflow](GESTURE_REPAIR_STUDY.md).
+- Browser acceptance evidence: development export `emora-evaluation-rehearsal.csv`, profile `gesture-repair-rehearsal-v1`. Section 5.5 reports aggregates. The raw export was retained separately.
 
-- Condition C benchmark profile: `thesis/emotion_benchmark_v1.json`
-- B/C deterministic rehearsal profile: `thesis/pilot_profile.json`
-- Benchmark per-case CSV: `thesis/results/nao-expression-benchmark-v1.csv`
-- Benchmark detailed JSON: `thesis/results/nao-expression-benchmark-v1.json`
-- Benchmark procedure and metric definitions: `thesis/EMOTION_BENCHMARK.md`
-- B/C pilot report and runbook: `thesis/PILOT_RESULTS.md`, `thesis/PILOT_RUNBOOK.md`
-- Study workflow draft: `thesis/PROTOCOL.md`, `thesis/GESTURE_REPAIR_STUDY.md`
+The original and paired benchmark reports record the same SHA-256 fingerprint for the frozen stimulus profile. The JSON artifacts also preserve timestamps, model and browser identifiers, condition, per-case outcomes, and timing samples. The links above are relative to the repository's `thesis/` directory.
 
-The benchmark profile SHA-256 recorded in the run report is `0db42653898587f13661646439cfaefa3be74c2cc3962ae52a8926fc84a029d4`. The report records timestamp, model, browser version, condition, trial count, outcomes and timing observations. Preserve these artifacts with any thesis revision that quotes the results.
+## Appendix B. Future participant study
 
-### Appendix B. Pre-participant readiness checklist
-
-- [ ] Supervisor approves the final research question, conditions and frozen protocol.
-- [ ] Institutional ethics review is approved before recruitment or participant data collection.
-- [ ] Consent, withdrawal, accessibility, debriefing and incident procedures are approved.
-- [ ] Sample size and paired-analysis plan are justified and written before data collection.
-- [ ] Validated rating instruments and scoring rules are selected and cited.
-- [ ] Inclusion/exclusion, missing-data and technical-failure handling are prespecified.
-- [ ] Audio/video processing, network destination, derived data, retention and deletion are disclosed.
-- [ ] HTTPS, authentication, researcher access control, backup and deployment threat model are tested.
-- [ ] Device acceptance is completed on the actual participant hardware and browser.
-- [ ] Any physical NAO study has separate lab approval, robot-specific validation and emergency-stop testing.
-
-### Appendix C. Author and institution fields to complete
-
-Insert the institution's required title-page format, declaration, acknowledgements, table of contents, list of figures/tables, glossary, citation style, word count, and supervisor-approved study documents. These administrative and locally required sections cannot be inferred from the repository.
+- Supervisor approves the final research question, conditions and frozen protocol.
+- Institutional ethics review is approved before recruitment or participant data collection.
+- Consent, withdrawal, accessibility, debriefing and incident procedures are approved.
+- Sample size and paired-analysis plan are justified and written before data collection.
+- Validated rating instruments and scoring rules are selected and cited.
+- Inclusion/exclusion, missing-data and technical-failure handling are prespecified.
+- Audio/video processing, network destination, derived data, retention and deletion are disclosed.
+- HTTPS, authentication, researcher access control, backup and deployment threat model are tested.
+- Device acceptance is completed on the actual participant hardware and browser.
+- Any physical NAO study has separate lab approval, robot-specific validation and emergency-stop testing.

@@ -10,7 +10,7 @@
 - Deployment: verify hosting limits and costs, add HTTPS, authentication, rate limiting, persistence and secrets configuration.
 - Physical NAO: verify the read-only identity probe with the lab robot and its SDK. Prepare supervised validation of separately reviewed physical behaviors.
 - Robot adapter framework: expose strict mock, Webots and future NAOqi adapter metadata and movement gates. Add vendor-specific physical behaviors only after lab approval and emergency-stop validation.
-- Thesis: `thesis/THESIS_DRAFT.md` contains an evidence-bounded academic manuscript draft for the multimodal HRI + Webots scope, with a provisional Overleaf layout under `thesis/overleaf/`. Supervisor/institution format, citation verification, finalized ethics protocol and any human-participant study remain future work.
+- Thesis: the [technical manuscript](thesis/THESIS_DRAFT.md) reports a reference benchmark and matched baseline and revised-policy runs. The portable [Overleaf source](thesis/overleaf/) compiles with XeLaTeX. Institutional formatting and any future approved participant study have separate requirements.
 
 The Webots NAO bridge now runs neutral, joy and concern clips for the exam scenario. Finish local desktop acceptance before freezing the simulated study protocol. Real model benchmarking and participant ethics approval remain separate tasks.
 
