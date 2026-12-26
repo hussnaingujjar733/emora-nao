@@ -110,7 +110,7 @@ The bundled mappings are illustrative. Human calibration, an independently froze
 
 ## Thesis manuscript
 
-The [manuscript](thesis/THESIS_DRAFT.md) evaluates LLM-assisted expression selection and delivery in Webots. It distinguishes the 13 December reference benchmark, the paired baseline and revised policy runs, and the synthetic gesture-evaluation rehearsal. The paired run records and figures accompany the manuscript. Human outcomes and physical NAO remain outside the reported evidence.
+The [manuscript](thesis/THESIS_DRAFT.md) evaluates LLM-assisted expression selection and delivery in Webots. It distinguishes the 13 December reference benchmark, the paired baseline and revised policy runs, and the synthetic gesture-evaluation rehearsal. The paired run records and figures accompany the manuscript. The Results chapter reports positive clarification and repair counts and distinguishes browser acceptance responses from the pending calibrated participant evaluation. The Discussion and limitations chapters explain the scope of each result. Human outcomes and physical NAO remain outside the reported evidence.
 
 The [Overleaf project](thesis/overleaf/README.md) includes an A4 cover, compiled-source layout, and figures. It uses a generic academic layout. ESILV submission formatting remains to be verified against institutional requirements.
 

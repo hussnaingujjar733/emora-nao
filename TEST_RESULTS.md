@@ -279,3 +279,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - Ran the focused evaluation backend suite with paid API calls disabled. All six tests passed with the existing Starlette/AnyIO warning.
 - Matched all 16 bundled rehearsal WebM files against the manifest and inspected them with FFprobe. Each is a silent four-second VP9 clip. There are two initial clips per intended emotion and camera view. These checks cover development assets. The frozen participant pack requires independent calibration and target-device acceptance.
+
+## Full technical thesis manuscript
+
+- Recomputed the paired case transitions, the breakdown of expected and additional clarification or repair events, and the reported response medians from the archived benchmark records. Recomputed the browser acceptance results from the supplied private export, including the three eligible named misreadings and the absence of an eligible strategy pair.
+- Verified all 46 literature citation numbers remain represented. Compiled with pdfLaTeX and XeLaTeX and checked the participant-study status, benchmark results, and validity limitations in the 44-page A4 output. Tested the Overleaf archive with the supporting public benchmark artifacts and draft protocols.
