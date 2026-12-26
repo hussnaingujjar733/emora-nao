@@ -24,10 +24,10 @@ agreement decreased from 38 to 37 cases and repair agreement stayed at
 39. Webots completed every queued benchmark motion in both paired runs.
 These results establish end-to-end software operation and identify a
 remaining gap between motion completion and expression selection. A
-separate browser acceptance rehearsal captured all 16 gesture labels in
-one completed run and identified two clips for further calibration. The
-benchmark data are authored test cases. The rehearsal provides
-descriptive workflow evidence for the simulated system.
+separate browser acceptance rehearsal captured 32 gesture labels across
+two completed runs and identified recurring confusions for further
+calibration. The benchmark data are authored test cases. The rehearsal
+provides descriptive workflow evidence for the simulated system.
 
 \textbf{Keywords} LLM-assisted robotics, emotional expression,
 human--robot interaction, conversational repair, Webots, NAO
@@ -565,37 +565,56 @@ deliver and record both strategies.
 \section{Browser acceptance rehearsal on
 Azure}\label{browser-acceptance-rehearsal-on-azure}
 
-A CSV export from the Azure deployment captured two runs of
-\texttt{gesture-repair-rehearsal-v1}. One run recorded a playback
-failure on its first clip and contained no emotion responses. The
-complete run contained eight paired trials and 16 saved emotion labels,
-with no playback failure reported. The export does not identify the
-codec or record whether the MP4 fallback was selected.
+Two CSV exports from the Azure deployment recorded runs of
+\texttt{gesture-repair-rehearsal-v1} with the same stimulus manifest.
+The second export repeated all nine records in the first export and
+added one complete eight-trial run. Deduplication by run and trial
+yielded two complete runs and one run that recorded a failure on the
+first clip and contained no emotion responses. The complete runs each
+saved all 16 labels and recorded no playback failures. The exports do
+not identify the codec or record whether the MP4 fallback was selected.
 
-\begin{longtable}[]{@{}lr@{}}
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2000}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2667}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2667}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2667}}@{}}
 \toprule\noalign{}
-Outcome in the completed run & Observed \\
+\begin{minipage}[b]{\linewidth}\raggedright
+Outcome
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+First completed run
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Second completed run
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Total
+\end{minipage} \\
 \midrule\noalign{}
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-Completed paired trials & 8/8 \\
-Saved emotion labels & 16/16 \\
-First labels matching the intended emotion & 6/8 (75.0\%) \\
-Second labels matching the intended emotion & 5/8 (62.5\%) \\
-Incorrect first label followed by a correct second label & 0/2 \\
-Correct first label followed by an incorrect second label & 1/6 \\
+Completed paired trials & 8 & 8 & 16 \\
+Saved emotion labels & 16 & 16 & 32 \\
+First labels matching the intended emotion & 6/8 & 6/8 & 12/16
+(75.0\%) \\
+Second labels matching the intended emotion & 5/8 & 6/8 & 11/16
+(68.75\%) \\
+Incorrect first label followed by a correct second label & 0/2 & 0/2 &
+0/4 \\
+Correct first label followed by an incorrect second label & 1/6 & 0/6 &
+1/12 \\
 \end{longtable}
 
-Five pairs matched the intended emotion at both stages. In a
-three-quarter view, Concern was labelled Surprise for both the original
-and early variants. The same early front-view Joy clip appeared as the
-second clip in two trials and was labelled Unclear both times. These
-observations identify clips to review before freezing a study pack. Six
-second clips were selected as matched fillers and two as fallbacks. This
-single completed acceptance run with repeated stimuli cannot estimate
-the effect of confusion-aware gesture repair or recognition accuracy in
-a participant population.
+Eleven pairs matched the intended emotion at both stages. The same
+three-quarter-view Concern pair was labelled Surprise at both stages in
+both completed runs. The early front-view Joy clip was labelled Unclear
+twice in the first completed run and Surprise once in the second. These
+recurring confusions identify stimuli to inspect before freezing a study
+pack. Of the 16 second clips, 12 were matched fillers, two followed the
+fixed-alternate rule after an incorrect answer, and two used fallbacks.
+The two runs contain repeated stimuli and provide descriptive acceptance
+evidence. They cannot establish a repair-strategy effect or estimate
+recognition accuracy in a participant population.
 
 \chapter{Discussion}\label{discussion}
 
@@ -675,8 +694,8 @@ separate outcomes.
   mapping and conservative affect rules. Its performance is specific to
   the expression vocabulary and scenario distribution tested.
 \item
-  \textbf{No recruited participants:} the single acceptance rehearsal
-  provides descriptive gesture labels. There are no participant ratings
+  \textbf{No recruited participants:} the two completed acceptance runs
+  provide descriptive gesture labels. There are no participant ratings
   of appropriateness, naturalness, trust, engagement, intelligibility or
   perceived synchrony.
 \item
@@ -837,10 +856,10 @@ supervision.
   Proposed \href{PROTOCOL.md}{interaction protocol} and
   \href{GESTURE_REPAIR_STUDY.md}{gesture repair workflow}.
 \item
-  Browser acceptance evidence: development export
-  \texttt{emora-evaluation-rehearsal.csv}, profile
-  \texttt{gesture-repair-rehearsal-v1}. Section 5.5 reports aggregates.
-  The raw export was retained separately.
+  Browser acceptance evidence: two development CSV exports, deduplicated
+  by run and trial, for profile \texttt{gesture-repair-rehearsal-v1}.
+  Section 5.5 reports aggregates. The raw exports were retained
+  separately.
 \end{itemize}
 
 The original and paired benchmark reports record the same SHA-256
