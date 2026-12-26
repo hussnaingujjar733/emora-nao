@@ -4,7 +4,7 @@
 
 A social robot must select an expression that fits a conversation and execute it in a way that can be observed and evaluated. This thesis presents EMORA-NAO 2.0, a browser-based system that combines a local language model with an uncertainty-aware policy and a reviewed gesture library for a Webots NAO V5. The model contributes dialogue and provisional affect interpretation. A local policy resolves competing cues and maps the resulting robot expression to an approved gesture. The Studio records model decisions and simulator acknowledgements separately. Optional speech transcription and browser-local visual cues provide additional inputs with different data-handling boundaries.
 
-The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. The data are authored test cases. The scope of the findings is the simulated software system and its specified scenarios.
+The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. These results establish end-to-end software operation and identify a remaining gap between motion completion and expression selection. A separate browser acceptance rehearsal captured all 16 gesture labels in one completed run and identified two clips for further calibration. The benchmark data are authored test cases. The rehearsal provides descriptive workflow evidence for the simulated system.
 
 **Keywords** LLM-assisted robotics, emotional expression, human–robot interaction, conversational repair, Webots, NAO
 
@@ -118,7 +118,7 @@ The adapter metadata interface describes robot type, capabilities, connectivity 
 
 ### 4.1 Study type
 
-The thesis uses a design-and-evaluate engineering method. Its completed evidence comprises automated checks, a deterministic workflow rehearsal, a frozen synthetic benchmark, and a paired software comparison. The unit of observation is a scripted turn or scenario. The comparison is descriptive and is scoped to the selected local model, deployment profiles and test cases.
+The thesis uses a design-and-evaluate engineering method. Its completed evidence comprises automated checks, a deterministic workflow rehearsal, a frozen synthetic benchmark, a paired software comparison, and a browser acceptance rehearsal. The software comparisons use scripted turns or scenarios as observations. The browser rehearsal records two emotion labels per completed trial. The findings are descriptive and scoped to the tested profiles and deployments.
 
 ### 4.2 Software and test environment
 
@@ -149,7 +149,7 @@ Scores are reported as counts, proportions, and macro-F1 on the authored profile
 
 ### 4.6 Ethics and data handling
 
-No participant recruitment, human ratings, or participant data collection is reported. Therefore, no ethics approval is claimed. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
+No recruited-participant data enter the analysis. The browser rehearsal used the development workflow for acceptance testing. No ethics approval is claimed for a participant study. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
 
 ## 5. Results
 
@@ -189,7 +189,22 @@ The revised policy still missed three Joy, three Concern, and four Surprise case
 
 At application revision `c53608c`, 132 backend tests, all 36 Chromium tests, and the production frontend build passed. The browser tests used virtual media and instrumented speech. Earlier multimodal checks exercised device selection, track cleanup, score gating, and fallback when the external face-model assets could not be loaded. The tests verify specified branches of the implementation. Successful on-device visual inference and actual microphone and speaker performance require target-device checks.
 
-The blind gesture-evaluation workflow was rehearsed with synthetic responses at the gesture-study revision `7164b6b`. Four complete eight-trial runs exercised 64 recorded Webots clip playbacks. The verification covered matching of second clips to the assigned strategy, resume after reload, an injected media error, and CSV and JSON agreement. This rehearsal establishes that the study software can deliver and record both strategies. No human response data enter the thesis results.
+The blind gesture-evaluation workflow was rehearsed with synthetic responses at the gesture-study revision `7164b6b`. Four complete eight-trial runs exercised 64 recorded Webots clip playbacks. The verification covered matching of second clips to the assigned strategy, resume after reload, an injected media error, and CSV and JSON agreement. This rehearsal establishes that the study software can deliver and record both strategies.
+
+### 5.5 Browser acceptance rehearsal on Azure
+
+A CSV export from the Azure deployment captured two runs of `gesture-repair-rehearsal-v1`. One run recorded a playback failure on its first clip and contained no emotion responses. The complete run contained eight paired trials and 16 saved emotion labels, with no playback failure reported. The export does not identify the codec or record whether the MP4 fallback was selected.
+
+| Outcome in the completed run | Observed |
+| --- | ---: |
+| Completed paired trials | 8/8 |
+| Saved emotion labels | 16/16 |
+| First labels matching the intended emotion | 6/8 (75.0%) |
+| Second labels matching the intended emotion | 5/8 (62.5%) |
+| Incorrect first label followed by a correct second label | 0/2 |
+| Correct first label followed by an incorrect second label | 1/6 |
+
+Five pairs matched the intended emotion at both stages. In a three-quarter view, Concern was labelled Surprise for both the original and early variants. The same early front-view Joy clip appeared as the second clip in two trials and was labelled Unclear both times. These observations identify clips to review before freezing a study pack. Six second clips were selected as matched fillers and two as fallbacks. This single completed acceptance run with repeated stimuli cannot estimate the effect of confusion-aware gesture repair or recognition accuracy in a participant population.
 
 ## 6. Discussion
 
@@ -218,7 +233,7 @@ The main contribution is an integrated and testable simulation workflow with exp
 1. **Synthetic prompts:** the 40 benchmark items are authored English examples, not a naturalistic or independently labelled corpus.
 2. **Limited repetition:** the reference run and two paired runs provide descriptive evidence. Repeated trials across seeds, model settings, independently annotated cases, and other environments are needed to assess stability.
 3. **Limited classes and policy:** the prototype uses a small fixed mapping and conservative affect rules. Its performance is specific to the expression vocabulary and scenario distribution tested.
-4. **No participants:** there are no ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
+4. **No recruited participants:** the single acceptance rehearsal provides descriptive gesture labels. There are no participant ratings of appropriateness, naturalness, trust, engagement, intelligibility or perceived synchrony.
 5. **No validated multimodal recognition:** webcam blendshapes are heuristic; RMS energy is not prosody-based emotion recognition; no cross-modal human-label study has been conducted.
 6. **Deployment dependence:** model loading depends on network-accessible pinned assets unless packaged locally. Device permissions, secure-origin behaviour, cloud audio processing and accessibility require target-environment checks.
 7. **Timing validity:** instrumented browser speech events and simulator clocks are not equivalent to real audible speech or human perception.
@@ -232,7 +247,7 @@ EMORA-NAO 2.0 delivers a traceable route from LLM-assisted dialogue to emotional
 
 With the local Qwen model and the gesture library held fixed, the revised policy improved correct expression delivery from 24 to 30 of 40 paired cases. Most gains came from anticipation cases. Clarification agreement fell by one case, repair agreement was stable, and the simulated controller completed all motions. The evidence supports a functional engineering contribution for the chosen Webots workflow and test profiles.
 
-The next technical comparison can hold the scenarios and gesture vocabulary fixed while comparing LLM-assisted and rules-only selection. The separate observer study can then isolate the value of a viewer’s first guess by comparing an independently calibrated fixed alternate against a confusion-specific alternate. Its evaluation should use approved participant procedures, a frozen stimulus pack, balanced assignment, and a stated handling of missing responses. A later physical NAO replication would require separate hardware validation and supervision.
+The next technical comparison can hold the scenarios and gesture vocabulary fixed while comparing LLM-assisted and rules-only selection. The observer study should first review the Concern and Joy clips flagged in the acceptance rehearsal. It can then isolate the value of a viewer’s first guess by comparing an independently calibrated fixed alternate against a confusion-specific alternate. Its evaluation should use approved participant procedures, a frozen stimulus pack, balanced assignment, and a stated handling of missing responses. A later physical NAO replication would require separate hardware validation and supervision.
 
 ## References
 
@@ -259,6 +274,7 @@ The next technical comparison can hold the scenarios and gesture vocabulary fixe
 - Paired rerun artifacts for the [baseline policy](results/nao-expression-paired-baseline.json) and [revised policy](results/nao-expression-paired-revised.json), with the change description in [pull request 15](https://github.com/hussnaingujjar733/emora-nao/pull/15).
 - [Benchmark procedure](EMOTION_BENCHMARK.md), [B/C pilot report](PILOT_RESULTS.md), and [pilot runbook](PILOT_RUNBOOK.md).
 - Proposed [interaction protocol](PROTOCOL.md) and [gesture repair workflow](GESTURE_REPAIR_STUDY.md).
+- Browser acceptance evidence: development export `emora-evaluation-rehearsal.csv`, profile `gesture-repair-rehearsal-v1`. Section 5.5 reports aggregates. The raw export was retained separately.
 
 The original and paired benchmark reports record the same SHA-256 fingerprint for the frozen stimulus profile. The JSON artifacts also preserve timestamps, model and browser identifiers, condition, per-case outcomes, and timing samples. The links above are relative to the repository's `thesis/` directory.
 

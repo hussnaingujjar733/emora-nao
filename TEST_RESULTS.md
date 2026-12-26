@@ -247,3 +247,8 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - Regenerated the portable LaTeX manuscript and compiled the Overleaf file set with XeLaTeX and Latexmk. The 27-page A4 PDF includes a populated table of contents, two figures, references, and appendices. Reviewed the cover, architecture figure, and paired-results chart in the compiled output.
 
 - Recompiled the updated Overleaf ZIP from independent extractions with pdfLaTeX and XeLaTeX. Both produced a 27-page PDF with the benchmark figures, results, and appendices.
+
+## Azure gesture rehearsal evidence and thesis update
+
+- Recomputed the manuscript table from the supplied rehearsal CSV. One run recorded an initial playback failure. A separate run saved 16 labels across eight completed trials, with 6/8 matches at stage one and 5/8 at stage two. The export does not identify the codec.
+- Regenerated the Overleaf body and compiled it with the default pdfLaTeX toolchain via Latexmk. The 29-page A4 PDF includes Section 5.5 and its results table in the compiled output.
