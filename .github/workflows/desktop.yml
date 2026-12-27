@@ -19,6 +19,8 @@ jobs:
     name: Linux Docker startup and session recovery
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    env:
+      EMORA_ALLOW_DEMO: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Build and start with the desktop launcher
@@ -29,7 +31,7 @@ jobs:
         run: |
           studio_url=http://127.0.0.1:17860
           session_id=$(curl -fsS --max-time 10 -H 'Content-Type: application/json' \
-            --data '{"condition":"C","text":"I passed my exam!"}' "$studio_url/api/interactions" | jq -er .session_id)
+            --data '{"mode":"demo","condition":"C","text":"I passed my exam!"}' "$studio_url/api/interactions" | jq -er .session_id)
           pwsh -NoLogo -NoProfile -File ./Start-EmoraStudio.ps1 -Stop
           docker compose --file compose.desktop.yml down
           pwsh -NoLogo -NoProfile -File ./Start-EmoraStudio.ps1 -NoBrowser -Port 17860

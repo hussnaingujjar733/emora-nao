@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 const conditions = ['A', 'B', 'C'] as const;
 export type Condition = typeof conditions[number];
 export type Scenario = { id: string; title: string; turns: string[] };
-export type Pilot = { scenario: Scenario; condition: Condition };
+export type Pilot = { scenario: Scenario; condition: Condition; mode: 'demo' | 'study' };
 export type History = Record<string, Partial<Record<Condition, string[]>>>;
 
 const names = { A: 'Scripted', B: 'Neutral', C: 'Adaptive' };
@@ -58,7 +58,11 @@ function comparisonUrl(a: string, b: string, c: string) {
   return '/api/research/comparison?' + new URLSearchParams({ a, b, c });
 }
 
-export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onRun }: {
+export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onRun,
+  allowDemo, sessionMode, demoBannerVisible }: {
+  allowDemo: boolean;
+  sessionMode: Pilot['mode'];
+  demoBannerVisible: boolean;
   pilot: Pilot | null;
   step: number;
   history: History;
@@ -70,7 +74,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
-  const [report, setReport] = useState<{ path: string; runs: Record<Condition, Run> } | null>(null);
+  const [report, setReport] = useState<{ path: string; mode: Pilot['mode']; runs: Record<Condition, Run> } | null>(null);
   const [selection, setSelection] = useState<Partial<Record<Condition, string>>>({});
   const [loading, setLoading] = useState(false);
   const [reference, setReference] = useState('');
@@ -104,9 +108,9 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
   async function loadComparison(path: string, signal: AbortSignal) {
     const response = await fetch(path, { signal });
     if (!response.ok) throw new Error('The comparison could not be loaded.');
-    const { runs } = await response.json() as { runs: Record<Condition, Run> };
+    const { mode, runs } = await response.json() as { mode: Pilot['mode']; runs: Record<Condition, Run> };
     signal.throwIfAborted();
-    setReport({ path, runs });
+    setReport({ path, mode, runs });
   }
 
   async function compare() {
@@ -122,7 +126,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
   }
 
   async function runReference(current: Scenario) {
-    if (runner.current) return;
+    if (runner.current || !allowDemo) return;
     const controller = new AbortController();
     runner.current = controller;
     const completed: Record<Condition, string> = { A: '', B: '', C: '' };
@@ -169,22 +173,24 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
         {scenarios.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
       </select>
     </div>
+    {!demoBannerVisible && (reference || (report?.path === comparisonPath && report.mode === 'demo')) &&
+      <p className="demo-banner" role="note">DEMO MODE — NOT FOR PARTICIPANT DATA</p>}
     <div className="reference-action">
-      <div><strong>Reference comparison</strong><p>Use the same prompts across A, B and C to measure response time, clarification and repair. Demo runs submit text with deterministic responses. Linked playback is measured when delivered.</p></div>
+      <div><strong>Reference comparison</strong><p>Use the same prompts across A, B and C to measure response time, clarification and repair. Demo runs require server opt-in and submit text with deterministic responses.</p></div>
       <div className="reference-buttons">
         {reference ? <button className="secondary" type="button" onClick={() => runner.current?.abort()}>Stop reference run</button>
-          : <button className="send" type="button" disabled={!scenario || busy || loading} onClick={() => { if (scenario) void runReference(scenario); }}>Run all conditions</button>}
+          : <button className="send" type="button" disabled={!allowDemo || !scenario || busy || loading} onClick={() => { if (scenario) void runReference(scenario); }}>Run all conditions</button>}
         {(reference || referenceResult) && <span role="status">{reference || referenceResult}</span>}
       </div>
     </div>
     <div className="pilot-options">
       {conditions.map(condition => <button key={condition} className="pilot-option"
-        disabled={!scenario || busy} onClick={() => { if (scenario) onStart({ scenario, condition }); }}>
+        disabled={!scenario || busy} onClick={() => { if (scenario) onStart({ scenario, condition, mode: sessionMode }); }}>
         <strong>{condition} · {names[condition]}</strong><span>{sessions?.[condition] ? 'Run again' : 'Start run'}</span>
       </button>)}
     </div>
     {pilot && <div className="pilot-progress">
-      <div><strong>{pilot.scenario.title} · Condition {pilot.condition} · Demo</strong>
+      <div><strong>{pilot.scenario.title} · Condition {pilot.condition} · {pilot.mode === 'demo' ? 'Demo' : 'Study'}</strong>
         <p>{step >= pilot.scenario.turns.length ? 'Run complete' : 'Prompt ' + (step + 1) + ' of ' + pilot.scenario.turns.length}</p>
       </div>
       {step < pilot.scenario.turns.length && <button className="secondary" disabled={busy}

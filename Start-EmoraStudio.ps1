@@ -49,7 +49,7 @@ try {
     }
 
     $env:EMORA_DESKTOP_PORT = [string]$Port
-    $target = if ($LocalModel) { 'webots-local-model' } else { 'webots' }
+    $target = if ($LocalModel -or $env:EMORA_ALLOW_DEMO -ne '1') { 'webots-local-model' } else { 'webots' }
     $env:EMORA_DESKTOP_TARGET = $target
     $compose = @('compose', '--file', (Join-Path $PSScriptRoot 'compose.desktop.yml'))
     $url = "http://127.0.0.1:$Port"
@@ -76,7 +76,7 @@ try {
 
     $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 5
     $ready = Invoke-RestMethod -Uri "$url/api/simulator/ready" -TimeoutSec 5
-    $provider = if ($LocalModel) { 'local_model' } else { 'deterministic_demo' }
+    $provider = if ($target -eq 'webots-local-model') { 'local_model' } else { 'deterministic_demo' }
     if ($health.status -ne 'ok' -or $health.provider -ne $provider -or $ready.status -ne 'ready') {
         throw 'The local URL did not return the expected Studio and Webots status.'
     }

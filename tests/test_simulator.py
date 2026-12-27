@@ -13,11 +13,13 @@ from backend.main import create_app
 from simulation.webots.controllers.emora_view.emora_view import project_joint
 
 
+pytestmark = pytest.mark.demo
+
 def test_virtual_job_uses_recorded_turn_and_exports_controller_timing(tmp_path, monkeypatch):
     monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
     auth = {"X-Emora-Simulator-Token": "test-token"}
     with TestClient(create_app(tmp_path / "webots.sqlite3")) as client:
-        turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+        turn = client.post("/api/interactions", json={"mode": "demo", "text": "I passed my exam!"}).json()
         session = f"/api/simulator/sessions/{turn['session_id']}"
         target = session + "/interactions/" + turn["interaction_id"]
         controller = "/api/simulator/controller"
@@ -54,7 +56,7 @@ def test_surprise_and_excitement_queue_their_fixed_webots_clips(tmp_path, monkey
     monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
     auth = {"X-Emora-Simulator-Token": "test-token"}
     with TestClient(create_app(tmp_path / "webots.sqlite3")) as client:
-        turn = client.post("/api/interactions", json={"text": text}).json()
+        turn = client.post("/api/interactions", json={"mode": "demo", "text": text}).json()
         assert turn["gesture"]["id"] == gesture
         assert gesture in client.get("/api/simulator/status").json()["gesture_ids"]
         controller = "/api/simulator/controller"
@@ -159,7 +161,7 @@ def test_webots_previews_use_the_approved_profile_and_leave_session_playback_alo
     controller = "/api/simulator/controller"
     previews = "/api/simulator/previews"
     with TestClient(create_app(tmp_path / "preview.sqlite3")) as client:
-        turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+        turn = client.post("/api/interactions", json={"mode": "demo", "text": "I passed my exam!"}).json()
         session = f"/api/simulator/sessions/{turn['session_id']}"
         assert client.post(previews, json={"gesture_id": "SADNESS_01"}).status_code == 503
         client.post(controller + "/next", headers=auth)
@@ -255,7 +257,7 @@ def test_stop_prevents_new_jobs_until_controller_confirms_rest(expressive_contro
     prefix = "/api/simulator"
     hello = prefix + "/controller/next"
     client.post(hello, json=snapshot, headers=headers)
-    turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+    turn = client.post("/api/interactions", json={"mode": "demo", "text": "I passed my exam!"}).json()
     session = prefix + "/sessions/" + turn["session_id"]
     queue = session + "/interactions/" + turn["interaction_id"]
     first = client.post(queue).json()["id"]
@@ -375,7 +377,7 @@ def test_expression_clips_require_completed_previews_and_only_override_live_c(ex
             ({"text": "I passed my exam!", "condition": "B"}, "joy", "NEUTRAL_01"),
             ({"text": "I passed my exam!", "scenario_id": "exam-repair-v1"}, "joy", "JOY_01"),
         ):
-            turn = restarted.post("/api/interactions", json=data).json()
+            turn = restarted.post("/api/interactions", json={**data, "mode": "demo"}).json()
             session = prefix + f"/sessions/{turn['session_id']}"
             url = session + f"/interactions/{turn['interaction_id']}"
             speech_run_id = str(uuid4())
@@ -415,7 +417,7 @@ def test_reviewed_leg_motion_falls_back_if_support_changes_before_claim(expressi
     complete_motion(client, headers, ticket)
     clip = client.post(prefix + "/expression-clips",
                        json={"preview_job_id": preview_id, "expression": "joy", "name": "Paired legs"}).json()
-    turn = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
+    turn = client.post("/api/interactions", json={"mode": "demo", "text": "I passed my exam!"}).json()
     url = prefix + f"/sessions/{turn['session_id']}/interactions/{turn['interaction_id']}"
     assert client.post(url, json={"expression_clip_id": clip["id"]}).status_code == 201
     snapshot["balance"]["stable"] = False

@@ -69,11 +69,12 @@ def test_engine_failure_recovers(tmp_path):
         assert upload(client, FIXTURE.read_bytes(), "audio/webm").json()["text"] == "recovered"
 
 
+@pytest.mark.demo
 def test_missing_ffmpeg_preserves_text_demo(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.audio.shutil.which", lambda _: None)
     with TestClient(create_app(tmp_path / "events.sqlite3")) as client:
         assert upload(client, FIXTURE.read_bytes(), "audio/webm").status_code == 503
-        turn = client.post("/api/interactions", json={"text": "I passed my exam!"})
+        turn = client.post("/api/interactions", json={"text": "I passed my exam!", "mode": "demo"})
         assert turn.json()["gesture"]["id"] == "JOY_01"
 
 
@@ -103,6 +104,7 @@ def test_configured_whisper_reports_the_engine_and_falls_back(tmp_path, monkeypa
         assert response.json()["text"] == ("i passed my exam" if unavailable else "checked locally")
 
 
+@pytest.mark.demo
 def test_blank_transcription_logs_error_without_creating_interactions(tmp_path, caplog):
     class BlankEngine:
         def transcribe(self, pcm):

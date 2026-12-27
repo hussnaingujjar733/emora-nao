@@ -106,6 +106,10 @@ class Turn(TurnEvent):
     reply: str
 
 
+PARTICIPANT_MODE_ERROR = "Participant sessions must use study mode; demo mode is not allowed with a participant_id."
+STUDY_PROVIDER_ERROR = "Study mode requires a configured LLM provider (local Qwen or OpenAI)."
+
+
 def provider_name(model: ModelProvider | None) -> str:
     return getattr(model, "provider_id", "openai") if model else "deterministic_demo"
 
@@ -177,13 +181,14 @@ def create_app(
     if pilot_limit < 0:
         raise ValueError("EMORA_MODEL_PILOT_REQUEST_LIMIT must be nonnegative")
     pilot_requests = 0
+    allow_demo = os.getenv("EMORA_ALLOW_DEMO") == "1"
 
     @app.get("/api/health")
     def health():
         with closing(store.connect()) as db:
             db.execute("SELECT id FROM interactions LIMIT 1").fetchone()
         return {"status": "ok", "provider": provider_name(app.state.model),
-                "robot": active_adapter_id,
+                "allow_demo": allow_demo, "robot": active_adapter_id,
                 "movement_enabled": getattr(getattr(robot, "info", None), "movement_enabled", False)}
 
     @app.get("/api/robot/adapters")
@@ -233,41 +238,54 @@ def create_app(
                 raise HTTPException(409, "Model pilot mode is fixed for this session.")
             participant_id = last.get("participant_id") if last else payload.participant_id
             condition_order = last.get("condition_order") if last else payload.condition_order
+            if (participant_id is not None or payload.participant_id is not None) and payload.mode == "demo":
+                raise HTTPException(400, PARTICIPANT_MODE_ERROR)
             if last and ((payload.participant_id is not None and payload.participant_id != participant_id)
                          or (payload.condition_order is not None and payload.condition_order != condition_order)):
                 raise HTTPException(409, "Participant and condition order are fixed for this session.")
-            if last:
-                mode = session_mode(last)
-                if payload.mode is not None and payload.mode != mode:
-                    raise HTTPException(409, "Research mode is fixed for this session.")
-            elif model_pilot:
-                mode = "model_pilot"
-            elif payload.mode is not None:
-                mode = payload.mode
-            elif participant_id is not None or condition_order is not None:
-                mode = "study"
-            else:
-                mode = ("interactive" if app.state.model and condition != Condition.A
-                        and scenario_id is None and not pilot_limit else "demo")
-            if model_pilot and payload.mode is not None:
-                raise HTTPException(422, "Model pilot and explicit research mode are separate.")
-            if mode != "study" and (participant_id is not None or condition_order is not None):
-                raise HTTPException(422, "Participant metadata requires study mode.")
-            if condition_order is not None and condition.value not in condition_order:
-                raise HTTPException(422, "The session condition must appear in the condition order.")
-            study_model_required = mode == "study" and condition != Condition.A
-            if study_model_required and not getattr(app.state.model, "model", None):
-                logger.error("Study model unavailable for condition %s in session %s", condition, payload.session_id)
-                raise HTTPException(503, "Study mode requires a configured language model for B and C.")
-            if model_pilot and (condition == Condition.A or scenario_id is None):
-                raise HTTPException(422, "Model pilots require a B or C scenario.")
-            if model_pilot and (not app.state.model or not pilot_limit):
+            if store.study_failure(payload.session_id):
+                raise HTTPException(409, "This study session failed. Start a new session.")
+            mode = payload.mode or "study"
+            if (mode == "demo" and not allow_demo
+                    or last and session_mode(last) == "demo" and payload.mode is None):
+                raise HTTPException(403, "Demo mode requires EMORA_ALLOW_DEMO=1 and an explicit mode=demo.")
+            if last and (session_mode(last) == "demo") != (mode == "demo"):
+                raise HTTPException(409, "Research mode is fixed for this session.")
+            if condition_order is not None and (mode != "study" or condition.value not in condition_order):
+                raise HTTPException(422, "Condition order must include the current study condition.")
+            if model_pilot and (mode != "study" or condition == Condition.A or scenario_id is None):
+                raise HTTPException(422, "Model pilots require a B or C study scenario.")
+            if model_pilot and not pilot_limit:
                 raise HTTPException(503, "Model pilot is disabled.")
+
+            def fail_study(reason: str, *, invoked: bool, inference_ms: float | None = None,
+                           usage: Usage | None = None, status: int = 502):
+                model = app.state.model
+                detail = STUDY_PROVIDER_ERROR if status == 503 else "Study language model did not return a valid response."
+                failure = {
+                    "session_id": str(payload.session_id), "mode": "study", "condition": condition.value,
+                    "participant_id": participant_id, "condition_order": condition_order,
+                    "scenario_id": scenario_id, "scenario_version": scenario_version(scenario_id),
+                    "created_at": datetime.now(UTC).isoformat(), "reason": reason, "message": detail,
+                    "llm_invoked": invoked, "llm_provider": provider_name(model) if model else None,
+                    "llm_model": getattr(model, "model", None), "llm_inference_ms": inference_ms,
+                    "usage": usage.model_dump(mode="json") if usage else None,
+                }
+                store.save_study_failure(payload.session_id, failure)
+                histories.pop(payload.session_id, None)
+                logger.error("Study inference failed for session %s (%s)", payload.session_id, reason)
+                raise HTTPException(status, detail if status == 503 else failure)
+
+            if mode == "study" and not getattr(app.state.model, "model", None):
+                logger.error("Study model unavailable for condition %s in session %s", condition, payload.session_id)
+                if last:
+                    fail_study("provider_unavailable", invoked=False, status=503)
+                raise HTTPException(503, STUDY_PROVIDER_ERROR)
             step = None
             if scenario_id is not None:
                 if scenario_id == SETUP_SCENARIO_ID:
-                    if mode != "demo" or condition != Condition.C:
-                        raise HTTPException(422, "Device setup uses the adaptive demo condition.")
+                    if participant_id is not None or model_pilot or condition != Condition.C:
+                        raise HTTPException(422, "Device setup requires an isolated adaptive session.")
                     prompts = [SETUP_PROMPT]
                 else:
                     scenario = SCENARIOS.get(scenario_id)
@@ -303,22 +321,16 @@ def create_app(
             else:
                 interpretation = Interpretation(emotion=Emotion.NEUTRAL)
             dialogue_started = perf_counter()
-            try:
-                reply = await asyncio.wait_for(dialogue.reply(payload.text, interpretation), timeout=5)
-                if not isinstance(reply, str) or not reply.strip() or len(reply) > 2000:
-                    raise ValueError("Invalid reply")
-            except (TimeoutError, ValueError):
-                logger.warning("Dialogue provider returned an invalid or late response")
-                raise HTTPException(502, "Dialogue provider unavailable") from None
+            reply = None
             provider = "scripted" if condition == Condition.A else "deterministic_demo"
             usage = None
-            model_failed = False
             configured_model = None
             llm_provider = None
             llm_inference_ms = None
-            use_model = app.state.model and condition != Condition.A and mode in {"interactive", "model_pilot", "study"}
+            use_model = mode == "study" and condition != Condition.A
+            llm_invoked = False
             if use_model:
-                if model_pilot or (study_model_required and pilot_limit):
+                if pilot_limit:
                     if pilot_requests >= pilot_limit:
                         raise HTTPException(429, "Model pilot request limit reached.")
                     pilot_requests += 1
@@ -326,6 +338,7 @@ def create_app(
                 llm_provider = provider_name(app.state.model)
                 inference_started = perf_counter()
                 try:
+                    llm_invoked = True
                     generated, usage = await asyncio.wait_for(
                         app.state.model.generate(payload.text, interpretation,
                                                  histories.get(payload.session_id, []), condition),
@@ -336,11 +349,8 @@ def create_app(
                     echoes = repeats_user_statement(generated.reply, payload.text)
                     if condition == Condition.B:
                         if echoes:
-                            if study_model_required:
-                                raise ValueError("Neutral model echoed the input.")
-                            provider += "_policy_override"
-                        else:
-                            reply = generated.reply
+                            raise ValueError("Neutral model echoed the input.")
+                        reply = generated.reply
                     elif interpretation.uncertain or interpretation.correction:
                         # Conservative local rules take precedence over a conflicting model opinion.
                         provider += "_policy_override"
@@ -363,16 +373,24 @@ def create_app(
                         interpretation = Interpretation(emotion=generated.emotion,
                                                         correction=generated.correction and previous is not None)
                         reply = generated.reply
-                except (ValueError, TimeoutError) as failure:
-                    llm_inference_ms = (perf_counter() - inference_started) * 1000
-                    if study_model_required:
-                        logger.error("Study inference failed for session %s (%s)", payload.session_id,
-                                     type(failure).__name__)
-                        raise HTTPException(502, "Study language model did not return a valid response.") from None
+                except (ValueError, TimeoutError, RuntimeError) as failure:
                     if isinstance(failure, ModelResponseError):
                         usage = failure.usage
-                    model_failed = True
-                    provider = "deterministic_fallback"
+                    fail_study(type(failure).__name__, invoked=llm_invoked, usage=usage,
+                               inference_ms=(perf_counter() - inference_started) * 1000)
+                if not llm_invoked:
+                    fail_study("llm_not_invoked", invoked=False)
+            if reply is None:
+                # A uses scripted dialogue. C can apply a local policy override after successful inference.
+                try:
+                    reply = await asyncio.wait_for(dialogue.reply(payload.text, interpretation), timeout=5)
+                    if not isinstance(reply, str) or not reply.strip() or len(reply) > 2000:
+                        raise ValueError("Invalid reply")
+                except (TimeoutError, ValueError):
+                    if mode == "study":
+                        fail_study("policy_reply_unavailable", invoked=llm_invoked, inference_ms=llm_inference_ms)
+                    logger.warning("Dialogue provider returned an invalid or late response")
+                    raise HTTPException(502, "Dialogue provider unavailable") from None
             dialogue_ms = (perf_counter() - dialogue_started) * 1000
             clarification_reason = interpretation.clarification_reason or (
                 "neutral_condition" if condition != Condition.C else "no_ambiguity_detected"
@@ -407,10 +425,10 @@ def create_app(
                 signals=signals,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
-                                repair=interpretation.correction, model_failed=model_failed, usage=usage,
+                                repair=interpretation.correction, usage=usage,
                                 transcription_ms=payload.transcription_ms,
                                 voice_transcribed=payload.transcription_ms is not None,
-                                llm_invoked=llm_provider is not None, llm_provider=llm_provider,
+                                llm_invoked=llm_invoked, llm_provider=llm_provider,
                                 llm_model=configured_model, llm_inference_ms=llm_inference_ms,
                                 clarification_reason=clarification_reason),
             )

@@ -32,7 +32,7 @@ def main():
     sessions = {}
     for condition in ("B", "C"):
         for prompt in ("I passed my exam!", "I failed my exam.", "Actually, I'm relieved!"):
-            payload = {"condition": condition, "scenario_id": "exam-repair-v1", "text": prompt}
+            payload = {"mode": "demo", "condition": condition, "scenario_id": "exam-repair-v1", "text": prompt}
             if condition in sessions:
                 payload["session_id"] = sessions[condition]
             turn = call(base, "/api/interactions", payload)

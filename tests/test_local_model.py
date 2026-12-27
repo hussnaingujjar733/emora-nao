@@ -75,10 +75,11 @@ def test_local_model_rejects_invalid_reply_and_recovers(tmp_path):
     adapter = LocalModelProvider(httpx.AsyncClient(base_url="http://127.0.0.1:19091/v1/",
                                                    transport=httpx.MockTransport(respond)), ALIAS)
     with TestClient(create_app(tmp_path / "fallback.sqlite3", model_provider=adapter)) as client:
-        fallback = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
-        assert fallback["provider"] == "deterministic_fallback"
-        assert fallback["metrics"]["model_failed"] and fallback["gesture"]["id"] == "JOY_01"
-        assert fallback["metrics"]["usage"]["input_tokens"] == 30
+        failed = client.post("/api/interactions", json={"text": "I passed my exam!"})
+        assert failed.status_code == 502
+        failure = failed.json()["detail"]
+        assert failure["llm_invoked"] and failure["usage"]["input_tokens"] == 30
+        assert client.get(f"/api/sessions/{failure['session_id']}/events").json() == []
         recovered = client.post("/api/interactions", json={"text": "I passed my exam!"}).json()
         assert recovered["provider"] == "local_model" and recovered["model"] == ALIAS
 

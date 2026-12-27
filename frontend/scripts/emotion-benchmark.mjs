@@ -46,10 +46,11 @@ async function submit(page, text) {
   const turn = await readJson(response);
   assert.equal(turn.condition, 'C');
   assert.equal(turn.model, profile.model, 'Unexpected model identifier.');
-  assert.ok(['local_model', 'local_model_policy_override', 'deterministic_fallback'].includes(turn.provider),
+  assert.equal(turn.mode, 'study');
+  assert.equal(turn.metrics.llm_invoked, true);
+  assert.ok(['local_model', 'local_model_policy_override'].includes(turn.provider),
     'Unexpected dialogue provider.');
-  assert.ok(turn.metrics.usage?.estimated_cost_usd === 0
-    || turn.provider === 'deterministic_fallback' && !turn.metrics.usage, 'Unexpected model charge.');
+  assert.equal(turn.metrics.usage?.estimated_cost_usd, 0, 'Unexpected model charge.');
   return turn;
 }
 
