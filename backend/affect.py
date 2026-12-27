@@ -31,6 +31,7 @@ class Interpretation(BaseModel):
     uncertain: bool = False
     correction: bool = False
     clarification: str | None = None
+    clarification_reason: str | None = None
 
 
 CUES = {
@@ -61,6 +62,9 @@ INDIRECT_CUES = {
                                  r"|i've been looking forward to)\b"),
 }
 HEDGES = re.compile(r"\b(?:i guess|maybe|i don't know|it's complicated)\b")
+AMBIGUOUS_SELF_REPORT = re.compile(
+    STATEMENT_START + r"i(?:'m| am| feel) (?:feeling )?(?:(?:a bit|very|really|quite) )?(?:tense|on edge)\b"
+)
 THIRD_PERSON_REPORT = re.compile(r"(?:he|she|they|my [a-z]+) (?:said|wrote|explained|told me) "
                                  r"(?:that )?(?:he|she|they) (?P<statement>[^.!?;]+)[.!]?")
 
@@ -112,10 +116,15 @@ def interpret(text: str, previous: Emotion | None) -> Interpretation:
     negated = candidates and re.search(r"\b(?:not|never|hardly)\b|n't\b", outside_idioms)
     if len(candidates) > 1 or negated or (idioms and HEDGES.search(normalized)):
         return Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
-                              clarification="How are you feeling about what happened?")
-    if not candidates and HEDGES.search(normalized):
-        return Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
-                              clarification="Would you like to tell me a bit more about how you feel?")
+                              clarification="How are you feeling about what happened?",
+                              clarification_reason="conflicting_cues" if len(candidates) > 1
+                              else "negated_cue" if negated else "hedged_indirect_cue")
+    if not candidates:
+        ambiguous = AMBIGUOUS_SELF_REPORT.search(normalized)
+        if ambiguous or HEDGES.search(normalized):
+            return Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
+                                  clarification="Would you like to tell me a bit more about how you feel?",
+                                  clarification_reason="ambiguous_self_report" if ambiguous else "hedged_text")
     return Interpretation(emotion=next(iter(candidates), Emotion.NEUTRAL),
                           correction=correction and bool(candidates))
 

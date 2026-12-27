@@ -1,10 +1,19 @@
 import json
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 from .affect import Emotion
+
+
+def delivered_playback(metric: dict) -> bool:
+    if metric["outcome"] != "completed":
+        return False
+    if metric["mode"] in {"webots", "visual"}:
+        return metric.get("gesture_end_ms") is not None
+    return metric.get("speech_end_ms") is not None
 
 
 class EventStore:
@@ -85,7 +94,8 @@ class EventStore:
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             found = db.execute(
-                "SELECT 1 FROM interactions WHERE session_id = ? AND json_extract(result, '$.interaction_id') = ?",
+                """SELECT json_extract(result, '$.turn_started_at') FROM interactions
+                   WHERE session_id = ? AND json_extract(result, '$.interaction_id') = ?""",
                 (str(session_id), metric["interaction_id"]),
             ).fetchone()
             if not found:
@@ -93,7 +103,14 @@ class EventStore:
             row = db.execute("SELECT result FROM playback WHERE session_id = ? AND run_id = ?",
                              (str(session_id), metric["run_id"])).fetchone()
             if row:
-                return "saved" if json.loads(row[0]) == metric else "conflict"
+                existing = json.loads(row[0])
+                existing.pop("turn_to_playback_complete_ms", None)
+                return "saved" if existing == metric else "conflict"
+            if found[0] and delivered_playback(metric):
+                # Server-to-server observation time, including manual wait. Never add simulator time.
+                duration = (datetime.now(UTC) - datetime.fromisoformat(found[0])).total_seconds()
+                if duration >= 0:
+                    metric = {**metric, "turn_to_playback_complete_ms": round(duration * 1000, 2)}
             db.execute("INSERT INTO playback VALUES (?, ?, ?)",
                        (str(session_id), metric["run_id"], json.dumps(metric)))
             return "saved"

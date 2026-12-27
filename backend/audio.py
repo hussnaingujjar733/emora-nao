@@ -108,26 +108,30 @@ def audio_router(transcriber: Transcriber | None = None) -> APIRouter:
     ffmpeg = shutil.which("ffmpeg")
     slot = asyncio.Lock()
 
+    def transcription_error(status: int, reason: str) -> HTTPException:
+        logger.warning("Transcription rejected (%d): %s", status, reason)
+        return HTTPException(status, reason)
+
     @router.post("/api/transcriptions", response_model=Transcript)
     async def transcribe(request: Request):
         if ffmpeg is None:
-            raise HTTPException(503, "Transcription requires FFmpeg.")
+            raise transcription_error(503, "Transcription requires FFmpeg.")
         mime = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if mime not in FORMATS:
-            raise HTTPException(415, "Unsupported recording format.")
+            raise transcription_error(415, "Unsupported recording format.")
         data = bytearray()
         try:
             async with asyncio.timeout(10):
                 async for chunk in request.stream():
                     if len(data) + len(chunk) > MAX_BYTES:
-                        raise HTTPException(413, "Recording exceeds 2 MiB.")
+                        raise transcription_error(413, "Recording exceeds 2 MiB.")
                     data.extend(chunk)
         except TimeoutError:
-            raise HTTPException(408, "Recording upload timed out.") from None
+            raise transcription_error(408, "Recording upload timed out.") from None
         if not data:
-            raise HTTPException(422, "Recording is empty.")
+            raise transcription_error(422, "Recording is empty.")
         if slot.locked():
-            raise HTTPException(503, "Transcription is busy. Try again.")
+            raise transcription_error(503, "Transcription is busy. Try again.")
         started = perf_counter()
         try:
             async with slot:
@@ -142,11 +146,12 @@ def audio_router(transcriber: Transcriber | None = None) -> APIRouter:
                     used = baseline
                     text = await run_in_threadpool(baseline.transcribe, pcm)
         except InvalidAudio as failure:
-            raise HTTPException(422, str(failure)) from None
+            raise transcription_error(422, str(failure)) from None
         except (OSError, RuntimeError):
-            raise HTTPException(503, "Speech recognition is unavailable.") from None
+            raise transcription_error(503, "Speech recognition is unavailable.") from None
+        text = text.strip()
         if not text:
-            raise HTTPException(422, "No speech recognized. Try recording again.")
+            raise transcription_error(422, "No speech recognized. Try recording again.")
         samples = array("h")
         samples.frombytes(pcm)
         voice_energy = math.sqrt(sum(sample * sample for sample in samples) / len(samples)) / 32768
