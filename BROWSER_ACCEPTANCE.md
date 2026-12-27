@@ -12,6 +12,13 @@ Use the owner-only HTTPS preview, or localhost if the studio runs on your comput
 
 Repeat on available Chrome, Firefox and Safari devices. The browser reports lifecycle timings, which can differ from sound heard through speakers or headphones. Automated Cloud tests use prerecorded virtual microphone input and instrumented speech callbacks. They do not establish device permission prompt behavior, audible playback, perceived synchronization, cross-browser recording, or physical NAO motion.
 
+## Comparison export acceptance
+
+1. Open **Experiment Studio** and use **Run all conditions** for a text-only demo. Download the comparison CSV and confirm `mode=demo`, the scenario ID and version, blank participant fields, and zero playback for the reference sessions.
+2. With the live Webots viewport active, start each condition individually for the same scenario. Submit the prompts in order and wait for each linked Webots motion to complete. Select **Compare A / B / C** after the jobs complete. In the export, compare `playback_runs` with the number of turns that delivered a motion or speech.
+3. Replay a completed turn and re-export. Its raw session log should include the replay, while the comparison count stays fixed. Check `mean_backend_response_ms` and `mean_end_to_end_ms` separately. The latter includes any wait before starting playback.
+4. On a recorded-and-submitted voice turn, check `voice_transcribed=true` in the session export. On a typed turn it is false. Use the [study API checks](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test) to verify model invocation independently of the demo.
+
 ## Windows desktop launcher
 
 1. Start Docker Desktop in Linux container mode. Double-click **Start EMORA Studio.cmd** and wait for the Studio browser window and **Live Webots camera**. With the default profile, the banner reads **DETERMINISTIC DEMO**.

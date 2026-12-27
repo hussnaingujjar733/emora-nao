@@ -24,8 +24,57 @@ python -m backend.speech_benchmark tests/fixtures/english.json \
 
 JiWER counts normalized word errors. The runner resamples the same inputs once per engine comparison, then measures each transcription separately. Faster-Whisper loads on CPU with INT8 and two threads. Model load and audio decoding are outside the timed region. The bundled synthetic clips exercise the tooling. A missing model yields a baseline result plus an explicit comparison error. PocketSphinx remains the Studio recognizer.
 
-## Live pilot controls
+## Local Qwen study smoke test
 
-The standard launcher and automated runner use deterministic dialogue. After explicit live approval, use a dedicated local API instance with one server process. Configure `EMORA_ENABLE_PAID_API=1`, an approved `EMORA_OPENAI_MODEL`, a securely supplied `OPENAI_API_KEY`, and the approved positive `EMORA_MODEL_PILOT_REQUEST_LIMIT`. Requests to `POST /api/interactions` must select condition B or C, a versioned scenario and `"model_pilot": true` when starting the session. Ordinary sessions remain deterministic on this capped instance. Model choice and output limits are shared across conditions. Expected local C policy overrides are logged separately from actual model failures.
+Start the [local Qwen profile](../README.md#optional-local-qwen-model) on localhost or through your authorized private tunnel. Keep paid APIs disabled. Confirm that `GET /api/health` reports `local_model`. For the example below, use Bash with `curl` and `jq`.
 
-Every attempted model call counts against the ceiling, including failures. The ceiling applies to this process and resets on restart. It limits attempts rather than guaranteeing a currency amount. Configure account billing controls before authorizing a live run. Keep the software pilot output separate from participant measurements and complete device acceptance and supervisor and ethics approval before collection.
+Test the API with the versioned scenario `mixed-news-v1` and a synthetic participant code. Each condition gets a fresh session. The first request fixes the condition, mode, scenario, and optional participant fields. Follow-up requests reuse the returned session ID and send the next prompt exactly as registered. A warning about the unapproved scenario is expected during this software check. Supervisor and ethics approval apply independently of API mode.
+
+```bash
+bash <<'EOF'
+set -eu
+base=http://127.0.0.1:7860
+
+run_study_arm() {
+  local condition="$1" request first session second
+  request=$(jq -nc --arg condition "$condition" '{
+    mode: "study", condition: $condition, participant_id: "TEST01",
+    condition_order: "BC", scenario_id: "mixed-news-v1",
+    text: "Great, I failed my exam again."
+  }')
+  first=$(curl -fsS -H 'Content-Type: application/json' --data "$request" "$base/api/interactions") || return
+  session=$(jq -er 'select(.mode == "study" and .metrics.llm_invoked) | .session_id' <<< "$first") || return
+  request=$(jq -nc --arg session "$session" --arg text "Actually, I'm happy." '{
+    session_id: $session, text: $text
+  }')
+  second=$(curl -fsS -H 'Content-Type: application/json' --data "$request" "$base/api/interactions") || return
+  jq -er 'select(.mode == "study" and .metrics.llm_invoked) | .session_id' <<< "$second"
+}
+
+b=$(run_study_arm B)
+c=$(run_study_arm C)
+curl -fsS --get --data-urlencode "b=$b" --data-urlencode "c=$c" \
+  --data-urlencode 'format=csv' "$base/api/research/comparison"
+EOF
+```
+
+Expect two rows with `mode=study`, `participant_id=TEST01`, `condition_order=BC`, `scenario_version=v1` and `llm_invoked=True`. B should retain neutral gestures. C should clarify on the mixed-news prompt and record a repair on the correction. Use the same comparison query with `format=json` for the turn-level records, including C's `clarification_reason`. This API example only submits text, so both playback counts will be zero. The [browser acceptance checklist](../BROWSER_ACCEPTANCE.md#comparison-export-acceptance) covers linked playback. Study API errors return HTTP 503 for a missing provider or HTTP 502 for failed inference, with no turn saved.
+
+### Export field reference
+
+| Comparison field | Meaning |
+| --- | --- |
+| `playback_runs` | Unique turns with a confirmed browser speech or visual completion or linked Webots completion. Mock execution, pending jobs and failed jobs provide no delivery evidence. Replays of the same delivered turn count once. |
+| `mean_backend_response_ms` | Mean server handling time for the response, including configured inference and excluding playback. Older scripts can use the equivalent `mean_response_ms` alias. |
+| `mean_llm_inference_ms` | Mean duration of provider calls from the backend. Empty when a comparison arm has no inference measurements. |
+| `mean_end_to_end_ms` | Mean time from a turn's arrival to the server's receipt of its first confirmed playback completion. Includes operator wait and completion reporting. `end_to_end_samples` gives the number of timed turns. A completed turn in an older database may have no start timestamp. |
+| `llm_provider`, `llm_model`, `llm_invoked` | Provider, model and invocation indicator. The comparison summarizes the arm. Inspect each turn's `metrics` for its exact model metadata and elapsed inference time. |
+| `participant_id`, `condition_order`, `scenario_id`, `scenario_version` | Pseudonymous pairing code, assigned condition order, and versioned prompt set. Demo runs leave participant fields empty. |
+
+Session exports retain individual playback attempts, motion duration in simulated milliseconds and per-turn `voice_transcribed`. A submitted transcript with transcription timing sets the latter to true. Use distinct runs for software rehearsal and approved data collection.
+
+## Capped model pilot controls
+
+The standard launcher and automated runner use deterministic dialogue. After explicit live approval, use a dedicated local API instance with one server process. Configure `EMORA_ENABLE_PAID_API=1`, an approved `EMORA_OPENAI_MODEL`, a securely supplied `OPENAI_API_KEY`, and the approved positive `EMORA_MODEL_PILOT_REQUEST_LIMIT`. Requests to `POST /api/interactions` must select condition B or C, a versioned scenario and `"model_pilot": true` when starting the session. Ordinary sessions with an implicit mode remain deterministic on this capped instance. Model choice and output limits are shared across conditions. Expected local C policy overrides are logged separately from actual model failures.
+
+Model-pilot calls and explicit B/C study calls share the configured ceiling. Failed calls also count. The ceiling applies to this process and resets on restart. It limits attempts rather than guaranteeing a currency amount. Configure account billing controls before authorizing a live run. Keep the software pilot output separate from participant measurements and complete device acceptance and supervisor and ethics approval before collection.

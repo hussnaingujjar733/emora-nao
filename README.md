@@ -4,7 +4,7 @@ EMORA-NAO is an MSc research prototype for emotional expression and conversation
 
 - **Live interaction** uses offline English transcription and browser speech playback. Dialogue runs in deterministic demo mode or with an optional local Qwen model. In adaptive mode, a reviewed policy maps the current interpretation to an approved gesture.
 - **Motion Studio** lets operators author and preview simulated gestures. The physical NAO integration currently supports a read-only identity check. [Hardware guide](hardware/README.md)
-- **Research Studio** provides versioned A/B/C rehearsals, blind fixed-versus-adaptive gesture trials, and SQLite-backed CSV and JSON exports. [Study protocol](thesis/GESTURE_REPAIR_STUDY.md)
+- **Research Studio** provides versioned A/B/C demo comparisons, API-driven B/C study sessions with a configured model, and a separate silent-gesture evaluation. Session and comparison exports include model and playback telemetry. [Live-study runbook](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test) · [Silent-gesture workflow](thesis/GESTURE_REPAIR_STUDY.md)
 
 ## Quick start
 
@@ -45,6 +45,14 @@ EMORA_DESKTOP_TARGET=webots-local-model docker compose -f compose.desktop.yml up
 ```
 
 The first build downloads the pinned Qwen3 0.6B model and llama.cpp runtime. This profile needs more memory and disk than the deterministic profile and uses the same session volume. Check `/api/health` for `local_model`. The default profile can be started again with the standard Compose command above.
+
+## Demo and study runs
+
+- **Demo.** In **Experiment Studio**, **Run all conditions** sends the scenario prompts as text with deterministic replies. Its comparison has zero completed playback turns unless playback was delivered for those same sessions. To rehearse motion, start each condition individually and use the live Webots viewport. Export after the controller reports completion.
+- **Live-dialogue study.** Start each B/C session through the API with `mode: "study"` and the configured local Qwen profile. Optional pseudonymous participant codes default the run to study mode. Study B/C fail if model inference is unavailable or invalid. Use the same frozen model, scenario and participant order for the paired comparison. [Commands and export fields](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test)
+- **Silent-gesture evaluation.** Open **Emotion Evaluation** for standalone playback of prerecorded clips. It has its own study settings, calibration and exports. [Observer protocol](thesis/GESTURE_OBSERVER_PROTOCOL.md)
+
+In comparison exports, `playback_runs` is the number of turns with a confirmed delivery. Backend response time and time to first playback completion are separate measurements. Active participant sessions require an approved private deployment and consent procedures.
 
 ## Development and tests
 

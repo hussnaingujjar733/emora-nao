@@ -8,7 +8,9 @@ Physical microphone permissions, audible playback, perceived synchronization, Fi
 
 Next milestone: run the browser checklist and compare both recognizers on a licensed English corpus. A paid OpenAI smoke test requires explicit authorization and account access.
 
-The Experiment Studio rehearsal supports versioned prompts, completed-run history, A/B/C review and comparison exports. Rehearsal turns are locked to their original condition and use local demo dialogue. A separately enabled model pilot has a per-process request ceiling and explicit session mode. Browser device and participant study validation remain separate.
+The Experiment Studio reference rehearsal supports versioned prompts, saved run history and A/B/C demo comparisons. It submits text using deterministic dialogue. API study sessions fix the condition, mode, scenario and optional pseudonymous participant metadata for the run, and B/C require successful model inference. The separate model-pilot route retains its per-process request ceiling. See [the live-study workflow](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test).
+
+Comparison exports distinguish backend, provider and turn-to-playback timings and count confirmed deliveries once per turn. Condition C records the reason for proactive clarification, including text-only affect ambiguity. Voice turns track transcription presence, and named scenarios record their version. Native Webots and local Qwen checks passed for the implementation on GitHub in PR #32. Target-device and approved participant verification remain pending.
 
 ## Simulated NAO
 

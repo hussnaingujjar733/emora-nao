@@ -9,13 +9,13 @@ Use an account on a Docker web host that provides HTTPS. For Render, authorize a
 | Setting | Value |
 | --- | --- |
 | Repository | `hussnaingujjar733/emora-nao` |
-| Branch | `develop/emora-studio` |
+| Branch | `main` for the latest merged Studio |
 | Runtime | Docker |
 | Dockerfile | `./Dockerfile` |
 | Port | `10000` |
 | Health check | `/api/health` |
 
-The repository also includes a Render Blueprint in `render.yaml` for the same demo. The host generates the public URL after the service deploys and passes its health check. Test that URL with **Check my setup** from a browser. The demo database in `/tmp` is temporary. Keep participant work on an approved study environment.
+The repository also includes a Render Blueprint in `render.yaml` for the same demo. The checked-in Blueprint names `develop/emora-studio`. If using it for the latest merged build, review the service branch before deploying. The host generates the public URL after the service deploys and passes its health check. Test that URL with **Check my setup** from a browser. The demo database in `/tmp` is temporary. Keep participant work on an approved study environment.
 
 ## Verify the container locally
 
@@ -51,7 +51,7 @@ To keep an existing Render address, open that service in the [Render dashboard](
 
 | Setting | Value |
 | --- | --- |
-| Branch | `develop/emora-studio` |
+| Branch | `main` for the latest merged Studio |
 | Runtime | Docker |
 | Dockerfile | `./Dockerfile` |
 | Instance Type | `1c-2g` |
@@ -61,7 +61,7 @@ To keep an existing Render address, open that service in the [Render dashboard](
 
 Save the settings and rebuild from the latest commit. Render uses the environment values as Docker build arguments. [Render Docker build arguments](https://render.com/docs/docker#docker-build-arguments)
 
-To create a separate public service, select **New → Blueprint**, choose the same repo and branch, and set **Blueprint Path** to `render.webots.yaml`. Review the instance size and cost before creating the service. [Full Webots Blueprint](render.webots.yaml)
+To create a separate public service, select **New → Blueprint**, choose the same repository and set **Blueprint Path** to `render.webots.yaml`. The Blueprint names `develop/emora-studio`. Review the service branch before deploying. Review the instance size and cost before creating the service. [Full Webots Blueprint](render.webots.yaml)
 
 When Render shows **Live**, open the service URL and check that **Robot viewport** shows the NAO V5 camera. Send **I passed my exam!** and look for the completed `JOY_01` job. Use **Check my setup** to check your microphone, audible browser speech and perceived gesture timing. Public runs use the temporary demo database.
 
@@ -70,7 +70,7 @@ When Render shows **Live**, open the service URL and check that **Robot viewport
 [Hugging Face Docker Spaces](https://huggingface.co/docs/hub/spaces-sdks-docker) is an alternative to Render. A public Docker Space runs the image on its managed compute.
 
 1. Create a public **Docker** Space in your Hugging Face account.
-2. Copy the files from the `develop/emora-studio` branch into the Space repository. Put this metadata block at the very top of the Space repository's README.
+2. Copy the files from the current `main` branch into the Space repository. Put this metadata block at the very top of the Space repository's README.
    ```yaml
    ---
    title: EMORA NAO Live Demo
@@ -85,4 +85,4 @@ The Space uses the same temporary demo database. A public Space can share the wo
 
 ### Run the simulator with local AI inference
 
-The separate `webots-local-model` build adds Qwen3 CPU inference for conditions B and C without paid API requests. The combined workload exceeds Render Free's resources. Use the [Codespaces launch profile](README.md#launch-live-nao-in-codespaces) for private browser access with sufficient quota, or the [local model commands](README.md#real-model-inference-without-paid-api-calls) on your own Docker or Linux machine.
+The separate `webots-local-model` build adds Qwen3 CPU inference for conditions B and C without paid API requests. The combined workload exceeds Render Free's resources. Use the [private Codespaces profile](.devcontainer/live-nao/devcontainer.json) with sufficient quota or the [local Qwen commands](README.md#optional-local-qwen-model) on your Docker host or Azure VM. Study access should use the approved private or supervised local setup and a build that includes the study-mode changes. For an existing Azure instance, rebuild from the intended GitHub revision and retain the existing SQLite volume or bind mount. After restarting, verify the provider and look for the new timing columns in a fresh comparison export. [B/C study smoke test](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test)
