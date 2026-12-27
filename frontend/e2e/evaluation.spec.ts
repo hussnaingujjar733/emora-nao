@@ -60,7 +60,7 @@ test('invites a roster participant, resumes their task and exports coded respons
   const csv = await readFile(await (await pendingExport).path(), 'utf8');
   expect(csv).toContain('run_id,participant_code,mode');
   expect(csv.match(/,P10,rehearsal,/g)).toHaveLength(8);
-  expect(csv.trim().split('\n')[1]).toMatch(/,2$/);
+  expect(csv.trim().split(/\r?\n/)[1]).toMatch(/,2$/);
 });
 
 test('plays blinded NAO clips, resumes a trial and exports the completed rehearsal', async ({ page }) => {
