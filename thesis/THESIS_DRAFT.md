@@ -4,7 +4,7 @@
 
 A social robot must select an expression that fits a conversation and execute it in a way that can be observed and evaluated. This thesis presents EMORA-NAO 2.0, a browser-based system that combines a local language model with an uncertainty-aware policy and a reviewed gesture library for a Webots NAO V5. The model contributes dialogue and provisional affect interpretation. A local policy resolves competing cues and maps the resulting robot expression to an approved gesture. The Studio records model decisions and simulator acknowledgements separately. Optional speech transcription and browser-local visual cues provide additional inputs with different data-handling boundaries.
 
-The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. In a separate nine-turn operator test, B and C recorded local model inference, C recorded one repair, and eight turns recorded playback completion. Two completed browser acceptance runs saved 32 gesture labels and identified recurring confusions for clip calibration. The findings establish software performance on authored scenarios and workflow feasibility during rehearsal. Recognition and gesture-repair effects in recruited observers remain unmeasured.
+The technical evaluation used a 20-turn deterministic rehearsal and a frozen 40-case benchmark with local Qwen3 0.6B. The reference benchmark delivered the intended expression in 24 of 40 cases. A later paired rerun of the same benchmark compared baseline and revised affect policies while holding the model and gesture library fixed. Correct expression delivery increased from 24 to 30 cases. Clarification agreement decreased from 38 to 37 cases and repair agreement stayed at 39. Webots completed every queued benchmark motion in both paired runs. Across three manual dialogue comparisons, B and C recorded local model inference, C recorded three conversation repairs and two clarifications, and 44 of 45 turns recorded playback completion. Two completed browser acceptance runs saved 32 gesture labels and identified recurring confusions for clip calibration. The findings establish software performance on authored scenarios and workflow feasibility during rehearsal. Recognition and gesture-repair effects in recruited observers remain unmeasured.
 
 **Keywords** LLM-assisted robotics, emotional expression, human–robot interaction, conversational repair, Webots, NAO
 
@@ -239,7 +239,7 @@ The [silent gesture observer protocol](GESTURE_OBSERVER_PROTOCOL.md) specifies t
 
 ### 4.7 Ethics and data handling
 
-No recruited-participant data enter the analysis. The browser rehearsal and operator-run dialogue comparison were conducted as acceptance tests. No ethics approval is claimed for a participant study. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
+No recruited-participant data enter the analysis. The browser rehearsal and operator-run dialogue comparisons were conducted as acceptance tests. No ethics approval is claimed for a participant study. Before any human study, the researcher must obtain institutional approval, finalize consent and withdrawal procedures, identify risks and inclusion criteria, set a retention/deletion policy, determine access controls, and freeze the study protocol. Any user-facing model or camera statement must avoid implying reliable emotion diagnosis.
 
 ## 5. Results
 
@@ -303,26 +303,42 @@ Two CSV exports from the Azure deployment recorded runs of *gesture-repair-rehea
 
 Eleven pairs matched the intended emotion at both stages. The same three-quarter-view Concern pair was labelled Surprise at both stages in both completed runs. The early front-view Joy clip was labelled Unclear twice in the first completed run and Surprise once in the second. These recurring confusions identify stimuli to inspect before freezing a study pack. Of the 16 second clips, 12 were matched fillers, two followed the fixed-alternate rule after a named error, and two used fallbacks. The four first non-matches included one Unclear label. Under the planned protocol’s narrower eligibility rule, three trials had a named first misreading and an observed second label. None recovered. The two fixed trials occurred in one run and the targeted fallback occurred in the other, so neither run contributed an eligible pair of strategies. No confusion-specific alternate was delivered in the exported rehearsal. These data describe workflow and stimulus observations from repeated clips. The planned comparison requires a calibrated pack and eligible paired observations.
 
-### 5.6 Operator-run A/B/C dialogue comparison
+### 5.6 Operator-run A/B/C dialogue comparisons
 
-The project operator manually tested the three conditions using the versioned exam-result and emotional-correction scenario (`exam-repair-v1`). The supplied comparison CSV contains three complete sessions with three turns each, marked `study` by the application. B and C report local inference with `qwen3-0.6b-q4_k_m`. A used the scripted path. The participant code and assigned condition order are blank throughout the export.
+The operator manually tested Exam repair, Mixed news and Emotion coverage in all three conditions. The study-mode comparisons cover nine distinct sessions and 45 turns. The Exam repair export matched the previously recorded sessions and was counted once. A used scripted replies. Each B and C session reported local inference with `qwen3-0.6b-q4_k_m`. Participant codes and assigned condition orders were blank.
 
-| Measure | A (scripted) | B (neutral) | C (adaptive) |
-| ------------------------------------------ | ---------------: | ---------------: | ---------------: |
-| Recorded turns | 3 | 3 | 3 |
-| Clarifications | 0 | 0 | 0 |
-| Emotional repairs | 0 | 0 | 1 |
-| Turns with playback completion | 2 | 3 | 3 |
-| Mean backend response (ms) | 0.98 | 4,570.22 | 4,390.69 |
-| Mean model inference (ms) | — | 4,569.30 | 4,389.55 |
-| Mean end-to-end time (ms) | 2,066.12 | 6,193.35 | 7,923.13 |
-| End-to-end timing samples | 2 | 3 | 3 |
+Playback counts are given over recorded turns.
 
-The single repair in C matches the scenario's explicit correction prompt. The prompts state outcomes directly and end with a correction, so the zero clarification counts leave uncertainty-triggered clarification untested in this run. Backend response time includes inference and ends before playback. The end-to-end mean uses the first confirmed playback completion per timed turn. Eight of nine turns have a confirmed completion and timing sample. The CSV gives no reason for the missing A completion. It summarizes qualifying audio or motion events without identifying their individual modes, the test device, or the deployed revision. These counts establish recorded delivery and timing for this acceptance run. They leave microphone input, audible speech, speech–motion synchrony and physical NAO performance unverified.
+| Scenario | A playback | B playback | C playback | C clarifications | C repairs |
+| -------------------- | --------: | --------: | --------: | -----------: | -------: |
+| Exam repair | 2/3 | 3/3 | 3/3 | 0 | 1 |
+| Mixed news | 2/2 | 2/2 | 2/2 | 1 | 1 |
+| Emotion coverage | 10/10 | 10/10 | 10/10 | 1 | 1 |
+| Total | 14/15 | 15/15 | 15/15 | 2 | 3 |
+
+A and B logged zero clarifications and repairs. C logged one conversational repair per scenario and one clarification in each of Mixed news and Emotion coverage. These two scenarios include potentially conflicting affect cues and all three include an explicit correction.
+
+Backend time includes inference and ends before playback. The end-to-end mean measures turn arrival to the first recorded playback completion, using one sample per timed turn. Each mean is in milliseconds. One A turn in Exam repair lacked a completion and timing sample. The export gives no reason for the missing event.
+
+| Scenario | Condition | Backend (ms) | Inference (ms) | End-to-end (ms) | Samples |
+| -------------------- | :----------: | ----------: | ----------: | ------------: | ---------: |
+| Exam repair | A | 0.98 | — | 2,066.12 | 2 |
+| Exam repair | B | 4,570.22 | 4,569.30 | 6,193.35 | 3 |
+| Exam repair | C | 4,390.69 | 4,389.55 | 7,923.13 | 3 |
+| Mixed news | A | 0.95 | — | 1,462.10 | 2 |
+| Mixed news | B | 4,663.32 | 4,662.37 | 5,952.69 | 2 |
+| Mixed news | C | 4,335.14 | 4,333.71 | 6,215.35 | 2 |
+| Emotion coverage | A | 0.95 | — | 1,090.12 | 10 |
+| Emotion coverage | B | 6,784.11 | 6,782.85 | 8,098.46 | 10 |
+| Emotion coverage | C | 6,404.83 | 6,403.51 | 9,180.29 | 10 |
+
+Qualifying audio or motion events can contribute to playback counts. These comparison exports contain no event-level modes, per-turn gesture labels, device information or deployed revision. They leave expression accuracy, microphone input, audible speech, speech–motion synchrony and physical NAO performance unverified.
+
+The operator also supplied a distinct deterministic demo export for Exam repair. It recorded nine turns, one C repair, zero clarifications and zero recorded playback completions, with no model invocations. The backend means were 0.65 ms in A, 0.56 ms in B and 0.68 ms in C. The demo turns are excluded from the study-mode totals and timings.
 
 ### 5.7 Participant-study status
 
-This manuscript reports browser rehearsal responses and an operator-run dialogue test. No formal participant sessions or participant ratings were collected. A participant-level estimate of recognition, a strategy effect on repair recovery, and survey outcomes such as perceived appropriateness and trust are therefore unmeasured. The draft protocol specifies how the recovery comparison would be reported once independent calibration, approval and data collection are complete.
+This manuscript reports browser rehearsal responses and operator-run dialogue tests. No formal participant sessions or participant ratings were collected. A participant-level estimate of recognition, a strategy effect on repair recovery, and survey outcomes such as perceived appropriateness and trust are therefore unmeasured. The draft protocol specifies how the recovery comparison would be reported once independent calibration, approval and data collection are complete.
 
 ## 6. Discussion
 
@@ -340,7 +356,7 @@ The 20-turn rehearsal shows that B and C software paths can preserve condition o
 
 ### 6.3 RQ3: simulated motion and timing
 
-All 40 selected clips completed in each recorded benchmark run. Expression delivery remained imperfect even when controller completion was universal. Browser observation, server queueing, and simulator time are linked but distinct. Acoustic onset, perceived synchrony, and physical-robot latency require their own measurements.
+All 40 selected clips completed in each recorded benchmark run. Expression delivery remained imperfect even when controller completion was universal. Browser observation, server queueing, and simulator time are linked but distinct. In the operator comparisons, C had a lower mean backend response time and a longer mean end-to-end time than B in all three scenarios. The summaries describe one run per scenario and condition and omit event-level timing. Repeated runs with matched playback modes and turn-level traces would be needed to attribute this timing difference. Acoustic onset, perceived synchrony, and physical-robot latency require their own measurements.
 
 ### 6.4 What the observer rehearsal establishes
 
@@ -435,7 +451,7 @@ The next technical comparison can hold the scenarios and gesture vocabulary fixe
 - [Benchmark procedure](EMOTION_BENCHMARK.md), [B/C pilot report](PILOT_RESULTS.md), and [pilot runbook](PILOT_RUNBOOK.md).
 - Proposed [live interaction protocol](PROTOCOL.md), [silent gesture observer protocol](GESTURE_OBSERVER_PROTOCOL.md), and [operator workflow](GESTURE_REPAIR_STUDY.md).
 - Browser acceptance evidence: two development CSV exports, deduplicated by run and trial, for profile `gesture-repair-rehearsal-v1`. Section 5.5 reports aggregates. The raw exports were retained separately.
-- Operator-run dialogue evidence: a study-mode CSV for `exam-repair-v1`. Section 5.6 reports the aggregates. The raw export was retained separately.
+- Operator-run dialogue evidence covers `exam-repair-v1`, `mixed-news-v1` and `emotion-coverage-v1` in study mode, plus an Exam repair demo. Section 5.6 reports session-deduplicated aggregates. The raw exports were retained separately.
 
 The [BibTeX bibliography](references.bib) is available for citation managers. The [literature reference audit](REFERENCES.md) records the source used to check bibliographic metadata and distinguishes proceedings catalogue checks, author-maintained records, and works consulted through an accessible thesis.
 

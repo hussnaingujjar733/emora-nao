@@ -300,12 +300,15 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 ## Manual A/B/C dialogue acceptance
 
-The operator supplied a study-mode CSV for `exam-repair-v1`. The export has three distinct sessions with three turns per condition. B and C report local inference with `qwen3-0.6b-q4_k_m`. C logged one emotional repair, and all three conditions logged zero clarifications.
+The operator supplied three study-mode comparisons. The Exam repair re-upload matches the previously reported three session records. Deduplication by session ID yields nine study-mode sessions and 45 turns. B and C report local inference with `qwen3-0.6b-q4_k_m` in all three scenarios.
 
-| Condition | Completed playback turns | Mean backend (ms) | Mean model (ms) | Mean end-to-end (ms) | End-to-end samples |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| A | 2/3 | 0.98 | — | 2,066.12 | 2 |
-| B | 3/3 | 4,570.22 | 4,569.30 | 6,193.35 | 3 |
-| C | 3/3 | 4,390.69 | 4,389.55 | 7,923.13 | 3 |
+| Scenario | Turns | A playback | B playback | C playback | C clarifications | C repairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `exam-repair-v1` | 9 | 2/3 | 3/3 | 3/3 | 0 | 1 |
+| `mixed-news-v1` | 6 | 2/2 | 2/2 | 2/2 | 1 | 1 |
+| `emotion-coverage-v1` | 30 | 10/10 | 10/10 | 10/10 | 1 | 1 |
+| Total | 45 | 14/15 | 15/15 | 15/15 | 2 | 3 |
 
-The comparison summary records a completion if a turn has qualifying audio or motion playback. The CSV gives no reason for the missing A completion. The session IDs differ from the earlier demo exports, and the participant code and assigned condition order are blank. This is manual software acceptance evidence. The export leaves microphone, audible speech, synchrony and physical NAO behaviour unverified. Only aggregate values are published.
+A and B recorded zero clarifications and repairs. All 44 completed playback turns had end-to-end timing samples. The comparison summary records a completion for qualifying audio or motion playback and gives no reason for the missing A completion. Participant codes and assigned condition orders are blank. This is manual software acceptance evidence. The exports leave expression accuracy, microphone input, audible speech, synchrony and physical NAO behaviour unverified. [Scenario timing table](thesis/THESIS_DRAFT.md#56-operator-run-abc-dialogue-comparisons)
+
+The separately supplied Exam repair demo recorded nine turns, one C repair, zero clarifications, zero model invocations and zero recorded playback completions. It is excluded from all study-mode totals. Only aggregate values are published.

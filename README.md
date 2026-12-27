@@ -92,6 +92,6 @@ PATH="../.venv/bin:$PATH" npx playwright test --workers=1
 - [Webots and Motion Studio](simulation/README.md) covers simulator setup and approved motion previews.
 - [Gesture evaluation](thesis/GESTURE_REPAIR_STUDY.md), [B/C software pilot](thesis/PILOT_RUNBOOK.md), and [emotion benchmark](thesis/EMOTION_BENCHMARK.md) describe reproducible research workflows.
 - [Thesis manuscript](thesis/THESIS_DRAFT.md) and [Overleaf project](thesis/overleaf/README.md) contain the manuscript and LaTeX setup.
-- [Manual A/B/C dialogue acceptance](TEST_RESULTS.md#manual-abc-dialogue-acceptance) records the local-model, repair and playback results from the operator's test.
+- [Manual A/B/C dialogue acceptance](TEST_RESULTS.md#manual-abc-dialogue-acceptance) records local-model, clarification, repair and playback results across three scenarios.
 
 The bundled evaluation pack uses prerecorded Webots clips and illustrative repair mappings. Participant evaluation requires an independently calibrated pack, an approved protocol, and a private deployment. Webcam frames stay in the browser. Microphone recordings are sent to the configured Studio server for transcription. Raw recordings and transcripts are excluded from research exports.
