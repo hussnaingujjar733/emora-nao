@@ -1,6 +1,6 @@
 # Simulated NAO emotion benchmark
 
-Run the local Qwen3 and Webots Studio on port 7860 using the [live NAO setup](../README.md#launch-live-nao-in-codespaces). From the repository root, with the frontend dependencies installed, run:
+Run the local Qwen3 and Webots Studio on port 7860 using the [local Qwen profile](../README.md#optional-local-qwen-model). From the repository root, with the frontend dependencies installed, run:
 
 ```sh
 npm --prefix frontend ci

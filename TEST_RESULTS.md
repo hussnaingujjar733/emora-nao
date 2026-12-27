@@ -284,3 +284,10 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 
 - Recomputed the paired case transitions, the breakdown of expected and additional clarification or repair events, and the reported response medians from the archived benchmark records. Recomputed the browser acceptance results from the supplied private export, including the three eligible named misreadings and the absence of an eligible strategy pair.
 - Verified all 46 literature citation numbers remain represented. Compiled with pdfLaTeX and XeLaTeX and checked the participant-study status, benchmark results, and validity limitations in the 44-page A4 output. Tested the Overleaf archive with the supporting public benchmark artifacts and draft protocols.
+
+## Study-mode inference and turn-level telemetry
+
+- PR #32 passed 138 backend tests, the production build and 37 Chromium tests. The GitHub Desktop workflow also passed Linux Docker startup and session recovery. [Studio CI](https://github.com/hussnaingujjar733/emora-nao/actions/runs/52095748084) · [Desktop CI](https://github.com/hussnaingujjar733/emora-nao/actions/runs/52095748091)
+- A native Webots `exam-repair-v1` Condition C run confirmed three motion completions and exported `playback_runs=3` with three timed completions. A local-Qwen `mixed-news-v1` B/C comparison invoked `qwen3-0.6b-q4_k_m` on all four study turns. Mean backend times were 6,678.69 ms in B and 5,701.65 ms in C. A separate text-only C smoke turn, “I'm feeling tense,” triggered `ambiguous_self_report`.
+- Tests cover duplicate delivery, playback and participant metadata persistence, study failure handling, scenario warnings, timing labels and empty-transcription logging. The software runs used synthetic inputs with paid APIs disabled. They provide no target-device microphone, participant or physical NAO acceptance evidence.
+- Re-ran the published B/C runbook command with the local Qwen profile and a disposable SQLite database. Both CSV rows show study mode, the synthetic participant code, condition order, scenario version and successful model invocation. The text-only run exported zero playback deliveries as expected.

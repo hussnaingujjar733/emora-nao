@@ -5,7 +5,7 @@ EMORA-NAO studies whether uncertainty-aware adaptation and repair improve emotio
 ## Current interaction contract
 
 1. The studio sends text and an optional UUID to POST /api/interactions.
-2. The backend reads the session's last interpreted affect and derives a provisional interpretation. Conflicting cues and negation can trigger clarification. An explicit correction with an unambiguous cue records a repair.
+2. The backend reads the session's last interpreted affect and derives a provisional interpretation. Conflicting cues, negation and ambiguous self-reports can trigger clarification. Condition C records a `clarification_reason` even for text-only turns. An explicit correction with an unambiguous cue records a repair.
 3. The dialogue service supplies a deterministic or structured model reply. Gestures are generated exclusively by local policy from the independently selected robot expression.
 4. The registry validates one of six approved browser visual gestures. Mock execution is recorded separately from 3D playback and physical execution.
 5. The studio shows the result and offers browser speech synthesis. The backend retains per-session structured metrics. Session log access is suitable for the trusted development instance only.
@@ -16,7 +16,15 @@ Condition C can label joy, sadness, concern, surprise, excitement, anger, frustr
 
 POST /api/transcriptions accepts a raw WebM, Ogg, MP4 or WAV recording, returns an editable English transcript and reports audio length and server processing time. Audio is held in memory during the request. Speech and animation share a browser coordinator. It starts an approved gesture on speech start, reports frame-based animation events and stops the active gesture on cancellation. Text-only responses can play a standalone gesture.
 
-PUT /api/sessions/{session_id}/playback stores bounded, ordered terminal playback measurements. GET /api/sessions/{session_id}/research exports pseudonymous interaction and playback data. Session IDs provide lookup scope for the trusted development instance.
+PUT /api/sessions/{session_id}/playback stores bounded, ordered terminal browser measurements. Linked Webots jobs store controller-confirmed terminal events. GET /api/sessions/{session_id}/research exports pseudonymous interaction and playback data. Session IDs provide lookup scope for the trusted development instance. A completed browser gesture or speech event, or a completed linked Webots motion, counts toward `playback_runs` once per turn. Individual replay and failed-attempt records remain in the session export for audit.
+
+## Research sessions and comparisons
+
+- Explicit `mode: "demo"` uses deterministic dialogue. The browser reference comparison sends this mode. Explicit `mode: "study"` requires successful configured inference for B and C. A remains scripted. A missing provider gives HTTP 503 and failed inference gives HTTP 502 before a turn is written. Local Condition C clarification and correction rules can override a successful generation, with the invocation and policy override preserved in telemetry.
+- On the first `POST /api/interactions`, optional `participant_id` and `condition_order` imply study mode unless a mode is supplied. Participant metadata requires study mode. Later turns reuse the returned session ID. Mode, condition, scenario, participant code and order stay fixed for that session. An unapproved named scenario produces a warning on study start. Review approval separately before human data collection.
+- `GET /api/research/comparison` compares complete runs for the same named scenario, mode and participant metadata. Demo comparisons require `a`, `b` and `c` session IDs. B/C studies can supply `b` and `c` only. Comparison exports include `scenario_id`, `scenario_version`, model invocation and identity, and participant fields when supplied.
+- `mean_backend_response_ms` measures server handling time, including configured inference, up to turn response. `mean_response_ms` is its compatibility alias. `mean_llm_inference_ms` summarizes the provider calls. `mean_end_to_end_ms` measures turn arrival to first confirmed playback completion received by the server, including any wait before playback. `end_to_end_samples` gives its denominator. Webots clip duration is recorded separately in simulator time.
+- `voice_transcribed` is true on a submitted turn with transcription timing. Rejected transcriptions log an error and create no interaction. Turn exports preserve the clarification decision, while server logs include whether a visual cue was present and used.
 
 GET /api/health checks the event store. GET /api/gestures describes the registry. GET /api/sessions/{session_id}/events returns up to 100 logged interactions in chronological order.
 
