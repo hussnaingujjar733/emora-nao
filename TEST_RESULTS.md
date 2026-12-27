@@ -297,3 +297,15 @@ The audio API tests use real FFmpeg decoding and inspect the transcription of sy
 - The full backend suite passed 142 tests. Deterministic API tests use the explicit demo marker and request mode. Study tests cover missing providers, the participant/demo conflict, failed inference across restart, and a three-turn Webots playback export.
 - A native Webots and local Qwen smoke run with demo disabled used synthetic participant `TEST01` and the existing mixed-news scenario. Its Condition C CSV row reported study mode, `llm_invoked=True`, two completed playback turns and one clarification. The first combined smoke attempt exceeded the five-second client timeout. The retry allowed the provider's full request budget and passed.
 - Production TypeScript and Vite built successfully during the local browser run. Docker Compose resolves to `webots-local-model` with demo and paid APIs disabled by default, and to `webots` when the test invocation explicitly selects the demo profile.
+
+## Manual A/B/C dialogue acceptance
+
+The operator supplied a study-mode CSV for `exam-repair-v1`. The export has three distinct sessions with three turns per condition. B and C report local inference with `qwen3-0.6b-q4_k_m`. C logged one emotional repair, and all three conditions logged zero clarifications.
+
+| Condition | Completed playback turns | Mean backend (ms) | Mean model (ms) | Mean end-to-end (ms) | End-to-end samples |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 2/3 | 0.98 | — | 2,066.12 | 2 |
+| B | 3/3 | 4,570.22 | 4,569.30 | 6,193.35 | 3 |
+| C | 3/3 | 4,390.69 | 4,389.55 | 7,923.13 | 3 |
+
+The comparison summary records a completion if a turn has qualifying audio or motion playback. The CSV gives no reason for the missing A completion. The session IDs differ from the earlier demo exports, and the participant code and assigned condition order are blank. This is manual software acceptance evidence. The export leaves microphone, audible speech, synchrony and physical NAO behaviour unverified. Only aggregate values are published.
