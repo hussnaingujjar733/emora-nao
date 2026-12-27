@@ -317,3 +317,4 @@ The separately supplied Exam repair demo recorded nine turns, one C repair, zero
 
 - The backend suite passed 143 tests with paid APIs disabled. The roster tests cover study consent confirmation, mismatched invitations, atomic session creation, resume after app restart, four trials per strategy, scoped media access, invitation replacement, withdrawal and participant-code exports. All responses were synthetic.
 - The TypeScript and Vite production build passed with the existing bundle-size warning. The desktop Compose configuration validated.
+- Chromium passed the eight-trial participant rehearsal with an invalid-code check, native WebM playback, reload, an injected second-clip HTTP failure, completion, reopening and a coded CSV download. The existing microphone fixture regression also passed when rerun with the CI FFmpeg binary. These tests used synthetic responses and a virtual microphone.
