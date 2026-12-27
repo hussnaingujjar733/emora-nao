@@ -48,3 +48,8 @@
 .evaluation-timing video { width:min(100%,520px); aspect-ratio:5 / 3; background:#0b1118; border-radius:9px; }
 .evaluation-timing [aria-pressed=true] { border-color:var(--mint); color:var(--mint); }
 .evaluation-block > summary { cursor:pointer; font-weight:700; }
+.evaluation-entry { max-width:620px; }
+.evaluation-entry > p { line-height:1.55; }
+.evaluation-invitation { display:grid; gap:9px; margin-top:16px; max-width:640px; }
+.evaluation-invitation label { display:grid; gap:5px; }
+.evaluation-invitation input { width:100%; min-width:0; }

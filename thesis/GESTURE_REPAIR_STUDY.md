@@ -28,7 +28,22 @@ Record in an isolated studio while the capture runs. The script restores the ori
 
 For an approved participant study, prepare a separate manifest with `purpose: "study"` and a new version. Use the bundled manifest as a schema example. Provide UUID-named WebM files beside it, their SHA-256 checksums, a fixed alternate and alternate mappings derived from an independent calibration. Use an even number of distinct first clips for each emotion and view. Choose the fixed alternate using the pretest, and keep the timing, presentation and eligibility rules fixed before participant evaluation.
 
-After supervisor and institutional approval, configure `EMORA_EVALUATION_STUDY_MANIFEST` with that manifest path and `EMORA_EVALUATION_STUDY_KEY` with a secret of at least 24 characters. Restart the Studio. The researcher uses the key to create participant links and read study exports. The participant link restores only that run's blind view. Rehearsal and study rows are separated. Archive the exact media, manifest and SQLite database. Restore the original pack to resume or export its runs. This workflow is designed for a trusted private Studio.
+## Participant roster
+
+Use the roster in a private Studio served through localhost or approved HTTPS. Enable it by setting `EMORA_EVALUATION_STUDY_KEY` to a private random secret of at least 24 characters and restarting the server. With only this setting, the bundled eight-trial pack supports operator rehearsals. Use synthetic responses. For example, on a private native installation:
+
+```bash
+export EMORA_EVALUATION_STUDY_KEY="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+EMORA_ENABLE_PAID_API=0 .venv/bin/python -m uvicorn backend.main:create_app --factory --port 8765
+```
+
+Retrieve the operator key privately in your terminal when opening the researcher view. Keep it in the server configuration across restarts. On Docker Desktop, pass the environment variables through `compose.desktop.yml`. For an approved study, set `EMORA_EVALUATION_STUDY_MANIFEST` to the path of the calibrated eight-trial manifest as seen from the running container. Mount its media directory read-only using a private Compose override. Keep the SQLite session volume across restarts.
+
+1. In **Emotion Evaluation**, choose **Rehearsal** for a dry run or **Approved study** when the calibrated pack and institutional approval are in place. Enter the operator key and click **Refresh roster**.
+2. Select the assigned code from `P01` through `P10`. Record approved consent through the institutional process and confirm it in the Studio before creating a study invitation. Keep the names and consent records in the approved storage outside the Studio. The roster stores participant codes and progress.
+3. Give each participant their private link. In the participant view, the assigned code is preselected and they can read the task card before choosing **Start or resume task**. On the approved study deployment, the generic participant page is `/?evaluate=participant` if they have the code and invitation separately. The same invitation resumes progress, including on another browser. A completed invitation returns the completion screen. **Replace invitation** closes access through the earlier invitation while retaining progress.
+4. Monitor **Trials recorded**. A recorded playback failure advances the trial and is exported as a failure. For a withdrawal, use **Withdraw participant** and follow the approved retention or deletion procedure. This closes task access and excludes the run from roster research exports. The action retains the stored record for handling under that procedure.
+5. Under **Research results**, choose **Participant roster** and export CSV or JSON. The export adds `participant_code` to the existing trial, assignment, answer, media and failure records. **Direct runs** contains the legacy operator-created runs. Rehearsal and study exports use separate modes. Archive the exact media, manifest and SQLite database. The original pack is required to resume or export its runs.
 
 ## Secondary speech timing preview
 

@@ -7,8 +7,8 @@ const labels: Record<string, string> = {
   sadness: 'Sadness', neutral: 'Neutral', unclear: 'Unclear',
 };
 type Mode = 'rehearsal' | 'study';
-type PackStatus = { version: string; trials: number; basis: string };
-type Progress = { id: string; mode: Mode; trial: number; total: number; choices: string[] };
+type PackStatus = { version: string; trials: number; basis: string; roster_available: boolean };
+type Progress = { id: string; mode: Mode; trial: number; total: number; choices: string[]; participant_code?: string };
 type ActiveTrial = Progress & { complete: false; stage: 1 | 2; media: string };
 type TrialState = ActiveTrial | (Progress & { complete: true });
 type Observation = { answer?: string; confidence?: number; playback_failed?: true };
@@ -23,12 +23,23 @@ type Summary = {
   playback_failures: number;
 };
 type ObservationRow = {
-  run_id: string; trial: number; intended: string; first_answer: string | null;
+  run_id: string; participant_code?: string; trial: number; intended: string; first_answer: string | null;
   second_answer: string | null; decision: string | null; failed_stage: number | null;
 };
 type Report = { version: string; runs: number; completed_runs: number; summary: Summary; trials: ObservationRow[] };
 type Timing = { versions: { id: 'a' | 'b'; speech_offset_ms: number }[] };
 const endpoint = '/api/evaluation';
+const participantCodes = Array.from({ length: 10 }, (_, index) => `P${String(index + 1).padStart(2, '0')}`);
+
+type ParticipantStatus = 'uninvited' | 'ready' | 'in_progress' | 'completed' | 'withdrawn';
+type Roster = {
+  total_trials: number;
+  participants: { code: string; status: ParticipantStatus; completed_trials: number }[];
+};
+const participantStatus: Record<ParticipantStatus, string> = {
+  uninvited: 'Awaiting invitation', ready: 'Ready', in_progress: 'In progress',
+  completed: 'Completed', withdrawn: 'Withdrawn',
+};
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(endpoint + path, { cache: 'no-store', ...options });
@@ -47,6 +58,52 @@ function Frame({ children, researcher = false }: { children: React.ReactNode; re
     </header>
     {children}
   </main>;
+}
+
+export function ParticipantEntry() {
+  const invitationParams = new URLSearchParams(location.hash.slice(1));
+  const assignedCode = invitationParams.get('code') || '';
+  const mode: Mode = invitationParams.get('mode') === 'rehearsal' ? 'rehearsal' : 'study';
+  const [code, setCode] = useState(participantCodes.includes(assignedCode) ? assignedCode : '');
+  const [invitation, setInvitation] = useState(invitationParams.get('invite') || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function start() {
+    setBusy(true);
+    setError('');
+    try {
+      const { id } = await api<{ id: string }>('/participants/join?mode=' + mode, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, invitation: invitation.trim() }),
+      });
+      location.replace('/?evaluate=' + encodeURIComponent(id));
+    } catch (failure) {
+      setError((failure as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return <Frame>
+    <div className="evaluation-heading"><h1>{mode === 'rehearsal' ? 'Participant rehearsal' : 'Emotion evaluation'}</h1></div>
+    <form className="panel evaluation-block evaluation-entry" onSubmit={event => {
+      event.preventDefault();
+      if (!busy && code && invitation.trim()) void start();
+    }}>
+      <h2>Participant task</h2>
+      <p>You will watch two short silent robot clips in each of eight trials. After each clip, select the emotion you think
+        the robot expressed. Choose <strong>Unclear</strong> if you cannot interpret the movement. If a clip does not play,
+        select <strong>Report playback problem</strong>. You can stop at any time.</p>
+      <label>Participant code <select required disabled={busy} value={code} onChange={event => setCode(event.target.value)}>
+        <option value="">Select your assigned code</option>
+        {participantCodes.map(value => <option key={value}>{value}</option>)}
+      </select></label>
+      <label>Invitation code <input type="password" required autoComplete="off" disabled={busy}
+        value={invitation} onChange={event => setInvitation(event.target.value)} /></label>
+      {error && <p className="evaluation-error" role="alert">{error}</p>}
+      <button className="send" disabled={busy || !code || !invitation.trim()}>{busy ? 'Opening task…' : 'Start or resume task'}</button>
+    </form>
+  </Frame>;
 }
 
 function TrialStep({ trial, busy, useMp4, onUseMp4, onObserve }: {
@@ -205,6 +262,7 @@ export function EmotionTrial({ id }: { id: string }) {
   return <Frame>
     <div className="evaluation-heading">
       <div><h1>Emotion evaluation</h1>
+        {trial?.participant_code && <p>{trial.participant_code}{trial.mode === 'rehearsal' && ' · Rehearsal'}</p>}
         {trial && !trial.complete && <p>Watch both silent clips and record how you interpret each movement.</p>}</div>
       {trial && !trial.complete && <div className="evaluation-progress" aria-live="polite">
         <strong>Trial {trial.trial} of {trial.total}</strong><span>Clip {trial.stage} of 2</span>
@@ -212,6 +270,7 @@ export function EmotionTrial({ id }: { id: string }) {
     </div>
     {error && <div className="evaluation-error" role="alert">{error}
       <button type="button" className="secondary" onClick={() => void load()}>Reload saved progress</button>
+      {!trial && <a className="evaluation-open" href="/?evaluate=participant">Enter invitation</a>}
     </div>}
     {trial?.complete ? <section className="panel evaluation-message">
       <h2>Session complete</h2><p>Your responses have been saved.</p>
@@ -285,7 +344,7 @@ function Findings({ report }: { report: Report }) {
       <div className="evaluation-table"><table>
         <thead><tr><th>Trial</th><th>Intended</th><th>First guess</th><th>Second clip</th><th>Second guess</th></tr></thead>
         <tbody>{report.trials.slice(-8).reverse().map(row => <tr key={row.run_id + '/' + row.trial}>
-          <th scope="row">{row.trial}</th><td>{labels[row.intended]}</td>
+          <th scope="row">{row.participant_code ? `${row.participant_code} · ${row.trial}` : row.trial}</th><td>{labels[row.intended]}</td>
           <td>{row.first_answer ? labels[row.first_answer] : '—'}</td>
           <td>{row.failed_stage ? 'Playback problem' : row.decision === 'confusion_match' && row.first_answer
             ? 'Repair after ' + labels[row.first_answer] + ' guess' : row.decision ? 'Fixed alternate' : '—'}</td>
@@ -335,8 +394,18 @@ export function EvaluationResearch() {
   const [rehearsalLink, setRehearsalLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const headers = mode === 'study' ? { 'X-Emora-Study-Key': key } : undefined;
+  const [roster, setRoster] = useState<Roster>();
+  const [selectedCode, setSelectedCode] = useState('P01');
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const [issued, setIssued] = useState<{ code: string; invitation: string }>();
+  const [rosterResults, setRosterResults] = useState(false);
+  const headers = key ? { 'X-Emora-Study-Key': key } : undefined;
   const pack = packs[mode];
+  const selected = roster?.participants.find(item => item.code === selectedCode);
+  const researchPath = '/research?mode=' + mode + '&roster=' + rosterResults;
+  const participantLink = issued ? '/?evaluate=participant#' + new URLSearchParams({
+    mode, code: issued.code, invite: issued.invitation,
+  }) : '';
 
   useEffect(() => {
     const abort = new AbortController();
@@ -360,15 +429,25 @@ export function EvaluationResearch() {
   }
 
   async function exportReport(format: 'csv' | 'json') {
-    const response = await fetch(endpoint + '/research?mode=' + mode + '&format=' + format,
+    const response = await fetch(endpoint + researchPath + '&format=' + format,
       { headers, cache: 'no-store' });
     if (!response.ok) throw new Error('The research export is unavailable. Check your operator access.');
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'emora-evaluation-' + mode + '.' + format;
+    link.download = 'emora-evaluation-' + mode + (rosterResults ? '-participants' : '') + '.' + format;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function refreshRoster() {
+    setRoster(await api<Roster>('/participants?mode=' + mode, { headers }));
+  }
+
+  function resetRoster() {
+    setRoster(undefined);
+    setIssued(undefined);
+    setConsentConfirmed(false);
   }
 
   return <Frame researcher>
@@ -378,29 +457,86 @@ export function EvaluationResearch() {
     <section className="panel evaluation-block" aria-labelledby="evaluation-run-heading">
       <h2 id="evaluation-run-heading">Run evaluation</h2>
       {packs.study && <label>Data mode <select value={mode} disabled={busy} onChange={event => {
-        setMode(event.target.value as Mode); setReport(undefined); setRehearsalLink(''); setError('');
+        const next = event.target.value as Mode;
+        setMode(next); setReport(undefined); setRehearsalLink(''); setError(''); resetRoster();
+        setRosterResults(next === 'study' && !!packs.study?.roster_available);
       }}><option value="rehearsal">Rehearsal</option><option value="study">Approved study</option></select></label>}
-      {mode === 'study' && <label>Study operator key
-        <input type="password" autoComplete="off" disabled={busy} value={key} onChange={event => { setKey(event.target.value); setReport(undefined); }} />
+      {(mode === 'study' || pack?.roster_available) && <label>Study operator key
+        <input type="password" autoComplete="off" disabled={busy} value={key} onChange={event => {
+          setKey(event.target.value); setReport(undefined); resetRoster();
+        }} />
       </label>}
       {mode === 'rehearsal' && <p>Rehearsal only. The bundled repair choices are illustrative.</p>}
       {pack && <p className="evaluation-help">{pack.version} · {pack.trials} trials · two silent clips per trial</p>}
       <div className="evaluation-player-actions">
-        <button type="button" className="send" disabled={!pack || busy || (mode === 'study' && !key)}
+        {(mode === 'rehearsal' || !pack?.roster_available) && <button type="button" className="send" disabled={!pack || busy || (mode === 'study' && !key)}
           onClick={() => void run(async () => {
             const created = await api<TrialState>('/runs?mode=' + mode, { method: 'POST', headers });
             setRehearsalLink('/?evaluate=' + created.id);
-          })}>Start {mode === 'study' ? 'study run' : 'rehearsal'}</button>
+          })}>Start {mode === 'study' ? 'study run' : 'rehearsal'}</button>}
         {rehearsalLink && <a className="evaluation-open" href={rehearsalLink} target="_blank" rel="noopener">
           Open participant view <span aria-hidden="true">↗</span>
         </a>}
       </div>
     </section>
+    {pack?.roster_available && <section className="panel evaluation-block" aria-labelledby="evaluation-roster-heading">
+      <div className="evaluation-matrix-heading"><h2 id="evaluation-roster-heading">Participant roster</h2>
+        <button type="button" className="secondary" disabled={busy || !key}
+          onClick={() => void run(refreshRoster)}>Refresh roster</button>
+      </div>
+      {mode === 'rehearsal' && <p className="evaluation-help">Use synthetic responses for this roster rehearsal.</p>}
+      {roster && <>
+        <div className="evaluation-table"><table><thead><tr><th scope="col">Code</th><th scope="col">Status</th>
+          <th scope="col">Trials recorded</th></tr></thead><tbody>{roster.participants.map(item =>
+          <tr key={item.code}><th scope="row">{item.code}</th><td>{participantStatus[item.status]}</td>
+            <td>{item.completed_trials} / {roster.total_trials}</td></tr>)}</tbody></table></div>
+        <label>Participant to manage <select value={selectedCode} disabled={busy} onChange={event => {
+          setSelectedCode(event.target.value); setConsentConfirmed(false); setIssued(undefined);
+        }}>{roster.participants.map(item => <option key={item.code}>{item.code}</option>)}</select></label>
+        {mode === 'study' && <label><input type="checkbox" checked={consentConfirmed} disabled={busy}
+          onChange={event => setConsentConfirmed(event.target.checked)} />Approved consent is recorded for {selectedCode}.</label>}
+        <div className="evaluation-player-actions">
+          <button type="button" className="send" disabled={busy || selected?.status === 'withdrawn' || (mode === 'study' && !consentConfirmed)}
+            onClick={() => {
+              if (selected?.status !== 'uninvited' && !window.confirm(`Replace ${selectedCode}'s invitation? Its saved progress will remain available through the new link.`)) return;
+              void run(async () => {
+                setIssued(await api<{ code: string; invitation: string }>('/participants/' + selectedCode + '/invitation?mode=' + mode, {
+                  method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ consent_confirmed: consentConfirmed }),
+                }));
+                setConsentConfirmed(false);
+                await refreshRoster();
+              });
+            }}>{selected?.status === 'uninvited' ? 'Create invitation' : 'Replace invitation'}</button>
+          <button type="button" className="secondary" disabled={busy || selected?.status === 'uninvited' || selected?.status === 'withdrawn'}
+            onClick={() => {
+              if (!window.confirm(`Withdraw ${selectedCode}? Access will close and this session will be excluded from research exports.`)) return;
+              void run(async () => {
+                const result = await fetch(endpoint + '/participants/' + selectedCode + '/withdraw?mode=' + mode, {
+                  method: 'POST', headers,
+                });
+                if (!result.ok) throw new Error('Could not withdraw this participant. Refresh the roster and try again.');
+                setIssued(undefined);
+                setConsentConfirmed(false);
+                setReport(undefined);
+                await refreshRoster();
+              });
+            }}>Withdraw participant</button>
+        </div>
+        {issued && <div className="evaluation-invitation">
+          <label>Private invitation link for {issued.code}
+            <input type="text" readOnly value={new URL(participantLink, location.origin).href} onFocus={event => event.target.select()} />
+          </label>
+          <label>Invitation code <input type="text" readOnly value={issued.invitation} onFocus={event => event.target.select()} /></label>
+          <a className="evaluation-open" href={participantLink} target="_blank" rel="noreferrer">Open participant task</a>
+        </div>}
+      </>}
+    </section>}
     <section className="panel evaluation-block" aria-labelledby="evaluation-results-heading">
       <div className="evaluation-matrix-heading"><h2 id="evaluation-results-heading">Research results</h2>
         <div className="evaluation-player-actions">
           <button type="button" className="secondary" disabled={!pack || busy}
-            onClick={() => void run(async () => setReport(await api<Report>('/research?mode=' + mode, { headers })))}>
+            onClick={() => void run(async () => setReport(await api<Report>(researchPath, { headers })))}>
             Refresh results
           </button>
           <button type="button" className="secondary" disabled={!pack || busy}
@@ -409,6 +545,10 @@ export function EvaluationResearch() {
             onClick={() => void run(() => exportReport('json'))}>Export JSON</button>
         </div>
       </div>
+      {pack?.roster_available && <label>Results source <select value={rosterResults ? 'roster' : 'legacy'} disabled={busy}
+        onChange={event => { setRosterResults(event.target.value === 'roster'); setReport(undefined); }}>
+        <option value="roster">Participant roster</option><option value="legacy">Direct runs</option>
+      </select></label>}
       {report ? <Findings report={report} /> : <p className="evaluation-help">Refresh results to load saved trials for this mode.</p>}
     </section>
     <TimingPreview />

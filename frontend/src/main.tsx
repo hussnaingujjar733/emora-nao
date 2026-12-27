@@ -1,4 +1,4 @@
-import { EmotionTrial, EvaluationResearch } from './EmotionEvaluation';
+import { EmotionTrial, EvaluationResearch, ParticipantEntry } from './EmotionEvaluation';
 import { loadExpressionAssignments } from './expressionClips';
 import { MediaSettings } from './MediaSettings';
 import { MotionStudio, type JointSelection } from './MotionStudio';
@@ -515,6 +515,8 @@ function Studio() {
 }
 
 const evaluation = new URLSearchParams(location.search).get('evaluate');
-createRoot(document.getElementById('root')!).render(
-  evaluation === 'research' ? <EvaluationResearch /> : evaluation ? <EmotionTrial id={evaluation} /> : <Studio />,
-);
+let page = <Studio />;
+if (evaluation === 'research') page = <EvaluationResearch />;
+else if (evaluation === 'participant') page = <ParticipantEntry />;
+else if (evaluation) page = <EmotionTrial id={evaluation} />;
+createRoot(document.getElementById('root')!).render(page);

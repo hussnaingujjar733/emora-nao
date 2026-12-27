@@ -312,3 +312,8 @@ The operator supplied three study-mode comparisons. The Exam repair re-upload ma
 A and B recorded zero clarifications and repairs. All 44 completed playback turns had end-to-end timing samples. The comparison summary records a completion for qualifying audio or motion playback and gives no reason for the missing A completion. Participant codes and assigned condition orders are blank. This is manual software acceptance evidence. The exports leave expression accuracy, microphone input, audible speech, synchrony and physical NAO behaviour unverified. [Scenario timing table](thesis/THESIS_DRAFT.md#56-operator-run-abc-dialogue-comparisons)
 
 The separately supplied Exam repair demo recorded nine turns, one C repair, zero clarifications, zero model invocations and zero recorded playback completions. It is excluded from all study-mode totals. Only aggregate values are published.
+
+## Silent-gesture participant roster
+
+- The backend suite passed 143 tests with paid APIs disabled. The roster tests cover study consent confirmation, mismatched invitations, atomic session creation, resume after app restart, four trials per strategy, scoped media access, invitation replacement, withdrawal and participant-code exports. All responses were synthetic.
+- The TypeScript and Vite production build passed with the existing bundle-size warning. The desktop Compose configuration validated.
