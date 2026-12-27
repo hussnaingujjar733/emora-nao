@@ -3,6 +3,7 @@ import io
 import json
 import logging
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -139,6 +140,17 @@ def test_study_key_separates_rehearsal_and_participant_data(tmp_path, monkeypatc
         assert answer(client, participant, answer="neutral").status_code == 200
         assert client.get(ROOT + "/research").json()["runs"] == 0
         assert client.get(ROOT + "/research?mode=study", headers=headers).json()["runs"] == 1
+        issue = ROOT + "/participants/P01/invitation"
+        assert client.post(issue, json={"consent_confirmed": True}).status_code == 403
+        assert client.post(issue, json={}, headers=headers).status_code == 422
+        issued = client.post(issue, json={"consent_confirmed": True}, headers=headers)
+        assert issued.status_code == 201
+        joined = client.post(ROOT + "/participants/join", json=issued.json())
+        assert joined.status_code == 200
+        trial = client.get(f"{ROOT}/runs/{joined.json()['id']}").json()
+        assert trial["participant_code"] == "P01" and trial["mode"] == "study"
+        assert client.get(trial["media"] + "?format=mp4").status_code == 404
+        assert client.get(ROOT + "/research?mode=study&roster=true", headers=headers).json()["runs"] == 1
     manifest["basis"] = "Modified study pack"
     manifest_path.write_text(json.dumps(manifest))
     with TestClient(create_app(tmp_path / "locked.sqlite3")) as client:
@@ -171,3 +183,71 @@ def test_specific_misreadings_choose_different_clips_from_the_same_initial_motio
                 group[row["first_clip"]] = row["second_clip"]
         assert len(neutral) == len(opposing) == 8
         assert all(neutral[first] != opposing[first] for first in neutral)
+
+
+def test_participant_roster_auth_resume_balance_and_withdrawal(tmp_path, monkeypatch):
+    db = tmp_path / "roster.sqlite3"
+    key = "synthetic-test-operator-key"
+    monkeypatch.setenv("EMORA_EVALUATION_STUDY_KEY", key)
+    headers = {"X-Emora-Study-Key": key}
+    mode = "?mode=rehearsal"
+    roster = ROOT + "/participants" + mode
+    research = ROOT + "/research" + mode + "&roster=true"
+    join = ROOT + "/participants/join" + mode
+    with TestClient(create_app(db)) as client:
+        assert client.get(roster).status_code == 403
+        assert client.get(research).status_code == 403
+        initial = client.get(roster, headers=headers).json()["participants"]
+        assert len(initial) == 10 and initial[-1]["code"] == "P10"
+        first = client.post(ROOT + "/participants/P01/invitation" + mode, headers=headers, json={}).json()
+        second = client.post(ROOT + "/participants/P02/invitation" + mode, headers=headers, json={}).json()
+        assert client.post(join, json={**first, "code": "P02"}).status_code == 403
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            matches = list(pool.map(lambda _: client.post(join, json=first), range(2)))
+        assert all(response.status_code == 200 for response in matches)
+        assert matches[0].json() == matches[1].json()
+        first_run = ROOT + "/runs/" + matches[0].json()["id"]
+        assert "HttpOnly" in matches[0].headers["set-cookie"]
+        state = client.get(first_run).json()
+        assert set(state) == PUBLIC_KEYS | {"participant_code"}
+        assert client.get(state["media"], headers={"Range": "bytes=0-63"}).status_code == 206
+        assert answer(client, state, answer="neutral").json()["stage"] == 2
+        assert client.get(roster, headers=headers).json()["participants"][0]["status"] == "in_progress"
+
+    with TestClient(create_app(db)) as restarted:
+        assert restarted.get(first_run).status_code == 403
+        assert restarted.get(state["media"]).status_code == 403
+        assert answer(restarted, state, playback_failed=True).status_code == 403
+        assert restarted.post(join, json=first).json() == matches[0].json()
+        first_state = restarted.get(first_run).json()
+        assert first_state["trial"] == 1 and first_state["stage"] == 2
+        second_run = ROOT + "/runs/" + restarted.post(join, json=second).json()["id"]
+        for path in (first_run, second_run):
+            trial = restarted.get(path).json()
+            while not trial["complete"]:
+                trial = answer(restarted, trial, answer="neutral" if trial["stage"] == 1 else "joy").json()
+
+        report = restarted.get(research, headers=headers).json()
+        assert report["runs"] == report["completed_runs"] == 2
+        for code in ("P01", "P02"):
+            trials = [trial for trial in report["trials"] if trial["participant_code"] == code]
+            assert len(trials) == 8
+            assert sum(trial["strategy"] == "fixed" for trial in trials) == 4
+        for clip in {trial["first_clip"] for trial in report["trials"]}:
+            assert {trial["strategy"] for trial in report["trials"] if trial["first_clip"] == clip} == {"fixed", "targeted"}
+        csv_export = restarted.get(research + "&format=csv", headers=headers)
+        assert {row["participant_code"] for row in csv.DictReader(io.StringIO(csv_export.text))} == {"P01", "P02"}
+        assert first["invitation"] not in csv_export.text
+        assert restarted.get(ROOT + "/research").json()["runs"] == 0
+
+        replacement = restarted.post(ROOT + "/participants/P01/invitation" + mode, headers=headers, json={}).json()
+        assert restarted.get(first_run).status_code == 403
+        assert restarted.post(join, json=first).status_code == 403
+        assert restarted.post(join, json=replacement).json() == matches[0].json()
+        assert restarted.get(first_run).json()["complete"]
+        assert restarted.post(ROOT + "/participants/P01/withdraw" + mode, headers=headers).status_code == 204
+        assert restarted.get(first_run).status_code == 403
+        assert restarted.post(join, json=replacement).status_code == 403
+        assert restarted.get(roster, headers=headers).json()["participants"][0]["status"] == "withdrawn"
+        assert restarted.get(research, headers=headers).json()["runs"] == 1

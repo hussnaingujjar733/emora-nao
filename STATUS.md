@@ -108,6 +108,8 @@ The independent evaluation runner presents two silent NAO clips on every trial. 
 
 If WebM playback fails in rehearsal, participants can play an H.264 MP4 copy and continue the current trial. The approved study pack still serves only its checksum-verified WebM clips.
 
+The operator-key-protected roster supports `P01` through `P10`. Each private invitation opens one saved blind run for its code. The roster shows progress, supports invitation replacement and excludes withdrawn runs from coded CSV and JSON exports. Study invitations require a separate eight-trial study pack and operator confirmation that approved consent was recorded. An eight-trial rehearsal roster is available for synthetic dry runs. [Roster workflow](thesis/GESTURE_REPAIR_STUDY.md#participant-roster)
+
 The bundled mappings are illustrative. Human calibration, an independently frozen study pack and supervisor and ethics approval precede participant evaluation. Rehearsal and approved-study data are separate. See [the study workflow](thesis/GESTURE_REPAIR_STUDY.md). The [draft observer protocol](thesis/GESTURE_OBSERVER_PROTOCOL.md) specifies independent calibration, participant procedures, paired recovery and missing-response handling for review before recruitment.
 
 ## Thesis manuscript

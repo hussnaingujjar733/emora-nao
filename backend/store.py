@@ -48,6 +48,14 @@ class EventStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS evaluation_manifest ON evaluation_runs(mode, manifest)")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS evaluation_participants (
+                    mode TEXT NOT NULL, manifest TEXT NOT NULL, code TEXT NOT NULL,
+                    invite_digest TEXT NOT NULL, run_id TEXT UNIQUE,
+                    withdrawn INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (mode, manifest, code)
+                )
+            """)
             db.execute("CREATE TABLE IF NOT EXISTS study_failures (session_id TEXT PRIMARY KEY, result TEXT NOT NULL)")
 
     def save_study_failure(self, session_id: UUID, failure: dict) -> None:

@@ -13,6 +13,8 @@ services:
       EMORA_ENABLE_PAID_API: "0"
       EMORA_ALLOW_DEMO: ${EMORA_ALLOW_DEMO:-0}
       EMORA_DB: /home/emora/emora.sqlite3
+      EMORA_EVALUATION_STUDY_KEY: ${EMORA_EVALUATION_STUDY_KEY:-}
+      EMORA_EVALUATION_STUDY_MANIFEST: ${EMORA_EVALUATION_STUDY_MANIFEST:-}
     volumes:
       - sessions:/home/emora
     healthcheck:

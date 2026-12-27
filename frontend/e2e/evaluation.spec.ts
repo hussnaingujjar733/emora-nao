@@ -1,6 +1,68 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+test('invites a roster participant, resumes their task and exports coded responses', async ({ page }) => {
+  test.setTimeout(75000);
+  await page.goto('/?evaluate=research');
+  await page.getByLabel('Study operator key').fill('synthetic-playwright-key-only');
+  await page.getByRole('button', { name: 'Refresh roster' }).click();
+  await expect(page.getByRole('row', { name: /P10 Awaiting invitation/ })).toBeVisible();
+  await page.getByLabel('Participant to manage').selectOption('P10');
+  await page.getByRole('button', { name: 'Create invitation' }).click();
+  const invitation = await page.getByLabel('Private invitation link for P10').inputValue();
+  await page.goto(invitation);
+  const code = page.getByLabel('Participant code');
+  await expect(code).toHaveValue('P10');
+  await code.selectOption('P09');
+  await page.getByRole('button', { name: 'Start or resume task' }).click();
+  await expect(page.getByRole('alert')).toContainText('does not match');
+  await code.selectOption('P10');
+  await page.getByRole('button', { name: 'Start or resume task' }).click();
+  const phase = page.locator('.evaluation-progress');
+  await expect(phase).toContainText('Trial 1 of 8');
+  await expect(page.getByRole('heading', { name: 'Participant roster' })).toHaveCount(0);
+
+  async function guess(label: string) {
+    await page.getByLabel('Simulated NAO gesture').evaluate((node: HTMLVideoElement) => { node.playbackRate = 8; });
+    await page.getByRole('button', { name: 'Play clip', exact: true }).click();
+    const option = page.getByRole('radio', { name: label, exact: true });
+    await expect(option).toBeEnabled();
+    await option.check();
+    await page.getByRole('button', { name: 'Save response' }).click();
+  }
+
+  await guess('Neutral');
+  await expect(phase).toContainText('Clip 2 of 2');
+  await page.reload();
+  await expect(phase).toContainText('Clip 2 of 2');
+  await page.route('**/api/evaluation/runs/*/media/*', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Retry clip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Report playback problem' }).click();
+  for (let trial = 2; trial <= 8; trial++) {
+    await expect(phase).toContainText(`Trial ${trial} of 8`);
+    await guess('Neutral');
+    await expect(phase).toContainText('Clip 2 of 2');
+    await guess('Joy');
+  }
+  await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
+  await page.goto(invitation);
+  await page.getByRole('button', { name: 'Start or resume task' }).click();
+  await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
+
+  await page.goto('/?evaluate=research');
+  await page.getByLabel('Study operator key').fill('synthetic-playwright-key-only');
+  await page.getByRole('button', { name: 'Refresh roster' }).click();
+  await expect(page.getByRole('row', { name: /P10 Completed 8 \/ 8/ })).toBeVisible();
+  await page.getByLabel('Results source').selectOption('roster');
+  const pendingExport = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const csv = await readFile(await (await pendingExport).path(), 'utf8');
+  expect(csv).toContain('run_id,participant_code,mode');
+  expect(csv.match(/,P10,rehearsal,/g)).toHaveLength(8);
+  expect(csv.trim().split(/\r?\n/)[1]).toMatch(/,2$/);
+});
+
 test('plays blinded NAO clips, resumes a trial and exports the completed rehearsal', async ({ page }) => {
   test.setTimeout(75000);
   await page.goto('/?evaluate=research');
