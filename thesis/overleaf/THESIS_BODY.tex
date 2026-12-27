@@ -22,13 +22,13 @@ policies while holding the model and gesture library fixed. Correct
 expression delivery increased from 24 to 30 cases. Clarification
 agreement decreased from 38 to 37 cases and repair agreement stayed at
 39. Webots completed every queued benchmark motion in both paired runs.
-These results establish end-to-end software operation and identify a
-remaining gap between motion completion and expression selection. Two
-completed browser acceptance runs saved 32 gesture labels and identified
-recurring confusions for clip calibration. The findings establish
-software performance on authored scenarios and workflow feasibility
-during rehearsal. Recognition and gesture-repair effects in recruited
-observers remain unmeasured.
+In a separate nine-turn operator test, B and C recorded local model
+inference, C recorded one repair, and eight turns recorded playback
+completion. Two completed browser acceptance runs saved 32 gesture
+labels and identified recurring confusions for clip calibration. The
+findings establish software performance on authored scenarios and
+workflow feasibility during rehearsal. Recognition and gesture-repair
+effects in recruited observers remain unmeasured.
 
 \textbf{Keywords} LLM-assisted robotics, emotional expression,
 human--robot interaction, conversational repair, Webots, NAO
@@ -758,9 +758,11 @@ structured response supplies dialogue and provisional affect
 information. A direct self-report, explicit correction, contradictory
 cues, or uncertainty can lead the local policy to override the response
 or choose clarification. The resulting interpretation is mapped to a
-robot expression and a registered gesture identifier. Model errors can
-fall back to deterministic dialogue. Provider and fallback fields remain
-available in the event evidence.
+robot expression and a registered gesture identifier. The current study
+workflow requires successful model inference for B and C. An inference
+failure during a study request stops the session and is logged.
+Historical benchmark exports retain model fallback fields. The
+deterministic demo requires explicit opt-in.
 
 For example, a clearly stated worry can produce the robot expression
 Concern. Relief may map to the Joy motion in the reviewed vocabulary.
@@ -961,13 +963,13 @@ Calibration observers and main-study observers would be distinct groups.
 \section{Ethics and data handling}\label{ethics-and-data-handling}
 
 No recruited-participant data enter the analysis. The browser rehearsal
-used the development workflow for acceptance testing. No ethics approval
-is claimed for a participant study. Before any human study, the
-researcher must obtain institutional approval, finalize consent and
-withdrawal procedures, identify risks and inclusion criteria, set a
-retention/deletion policy, determine access controls, and freeze the
-study protocol. Any user-facing model or camera statement must avoid
-implying reliable emotion diagnosis.
+and operator-run dialogue comparison were conducted as acceptance tests.
+No ethics approval is claimed for a participant study. Before any human
+study, the researcher must obtain institutional approval, finalize
+consent and withdrawal procedures, identify risks and inclusion
+criteria, set a retention/deletion policy, determine access controls,
+and freeze the study protocol. Any user-facing model or camera statement
+must avoid implying reliable emotion diagnosis.
 
 \chapter{Results}\label{results}
 
@@ -1174,17 +1176,68 @@ These data describe workflow and stimulus observations from repeated
 clips. The planned comparison requires a calibrated pack and eligible
 paired observations.
 
+\section{Operator-run A/B/C dialogue
+comparison}\label{operator-run-abc-dialogue-comparison}
+
+The project operator manually tested the three conditions using the
+versioned exam-result and emotional-correction scenario
+(\texttt{exam-repair-v1}). The supplied comparison CSV contains three
+complete sessions with three turns each, marked \texttt{study} by the
+application. B and C report local inference with
+\texttt{qwen3-0.6b-q4\_k\_m}. A used the scripted path. The participant
+code and assigned condition order are blank throughout the export.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.4667}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1778}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1778}}
+  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.1778}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Measure
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+A (scripted)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+B (neutral)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+C (adaptive)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Recorded turns & 3 & 3 & 3 \\
+Clarifications & 0 & 0 & 0 \\
+Emotional repairs & 0 & 0 & 1 \\
+Turns with playback completion & 2 & 3 & 3 \\
+Mean backend response (ms) & 0.98 & 4,570.22 & 4,390.69 \\
+Mean model inference (ms) & --- & 4,569.30 & 4,389.55 \\
+Mean end-to-end time (ms) & 2,066.12 & 6,193.35 & 7,923.13 \\
+End-to-end timing samples & 2 & 3 & 3 \\
+\end{longtable}
+
+The single repair in C matches the scenario's explicit correction
+prompt. The prompts state outcomes directly and end with a correction,
+so the zero clarification counts leave uncertainty-triggered
+clarification untested in this run. Backend response time includes
+inference and ends before playback. The end-to-end mean uses the first
+confirmed playback completion per timed turn. Eight of nine turns have a
+confirmed completion and timing sample. The CSV gives no reason for the
+missing A completion. It summarizes qualifying audio or motion events
+without identifying their individual modes, the test device, or the
+deployed revision. These counts establish recorded delivery and timing
+for this acceptance run. They leave microphone input, audible speech,
+speech--motion synchrony and physical NAO performance unverified.
+
 \section{Participant-study status}\label{participant-study-status}
 
-No formal participant sessions or participant ratings were collected for
-this manuscript. The preceding section reports browser rehearsal
-responses. A participant-level estimate of recognition, a strategy
+This manuscript reports browser rehearsal responses and an operator-run
+dialogue test. No formal participant sessions or participant ratings
+were collected. A participant-level estimate of recognition, a strategy
 effect on repair recovery, and survey outcomes such as perceived
 appropriateness and trust are therefore unmeasured. The draft protocol
 specifies how the recovery comparison would be reported once independent
-calibration, approval and data collection are complete. Until then, the
-participant-facing contribution is the workflow and protocol rather than
-an empirical comparison of human outcomes.
+calibration, approval and data collection are complete.
 
 \chapter{Discussion}\label{discussion}
 
@@ -1639,6 +1692,10 @@ supervision.
   by run and trial, for profile \texttt{gesture-repair-rehearsal-v1}.
   Section 5.5 reports aggregates. The raw exports were retained
   separately.
+\item
+  Operator-run dialogue evidence: a study-mode CSV for
+  \texttt{exam-repair-v1}. Section 5.6 reports the aggregates. The raw
+  export was retained separately.
 \end{itemize}
 
 The \href{references.bib}{BibTeX bibliography} is available for citation
