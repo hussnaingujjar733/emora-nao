@@ -116,7 +116,7 @@ def research_router(store: EventStore) -> APIRouter:
                 "scenario_id": selected, "scenario_version": version, "mode": mode,
                 "participant_id": first.get("participant_id"), "condition_order": first.get("condition_order"),
             }
-            if (selected not in SCENARIOS or first.get("condition") != condition or mode not in {"study", "demo"}
+            if (data["study_failure"] or selected not in SCENARIOS or first.get("condition") != condition or mode not in {"study", "demo"}
                     or (mode == "demo" and a is None)
                     or (comparison_metadata is not None and comparison_metadata != metadata)
                     or len(turns) != len(SCENARIOS[selected]["turns"])):
@@ -194,7 +194,7 @@ def research_router(store: EventStore) -> APIRouter:
         columns = ["kind", "condition", "model_pilot", "interaction_id", "run_id", "provider", "model",
                    "session_mode", "participant_id", "condition_order", "scenario_id", "scenario_version",
                    "llm_invoked", "llm_provider", "llm_model", "llm_inference_ms", "voice_transcribed",
-                   "clarification_reason", "turn_to_playback_complete_ms",
+                   "clarification_reason", "turn_to_playback_complete_ms", "study_failure_reason",
                    "user_emotion", "previous_emotion", "robot_expression", "gesture_id", "clarification", "repair",
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
                    "visual_cue", "visual_score", "visual_used", "voice_energy",
@@ -222,6 +222,9 @@ def research_router(store: EventStore) -> APIRouter:
             turn = turns[entry["interaction_id"]]
             writer.writerow({**entry, "kind": "playback", "condition": turn.get("condition", "C"),
                              "gesture_id": turn["gesture"]["id"]})
+        if failure := data["study_failure"]:
+            writer.writerow({**failure, "kind": "study_failure", "session_mode": "study",
+                             "outcome": "error", "study_failure_reason": failure["reason"]})
         return Response(output.getvalue(), media_type="text/csv", headers={
             "Content-Disposition": 'attachment; filename="emora-session.csv"',
         })

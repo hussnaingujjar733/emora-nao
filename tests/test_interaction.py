@@ -16,11 +16,13 @@ def client(tmp_path):
         yield test_client
 
 
+pytestmark = pytest.mark.demo
+
 def send(client, text, session=None):
     data = {"text": text}
     if session:
         data["session_id"] = session
-    response = client.post("/api/interactions", json=data)
+    response = client.post("/api/interactions", json={**data, "mode": "demo"})
     assert response.status_code == 200
     return response.json()
 
@@ -71,6 +73,7 @@ def test_separate_sessions_and_clarification(client):
 
 def test_clear_visual_expression_only_triggers_a_cautious_clarification(client):
     turn = client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "Hello there.",
         "visual_cue": {"emotion": "joy", "score": 0.91},
         "voice_energy": 0.08,
@@ -91,6 +94,7 @@ def test_clear_visual_expression_only_triggers_a_cautious_clarification(client):
 
 def test_text_self_report_and_ambiguous_input_take_priority_over_visual_cues(client):
     explicit = client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "I feel sad.",
         "visual_cue": {"emotion": "joy", "score": 0.99},
     }).json()
@@ -98,6 +102,7 @@ def test_text_self_report_and_ambiguous_input_take_priority_over_visual_cues(cli
     assert not explicit["signals"]["visual_used"]
 
     ambiguous = client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "I'm happy but worried.",
         "visual_cue": {"emotion": "joy", "score": 0.99},
     }).json()
@@ -109,6 +114,7 @@ def test_text_self_report_and_ambiguous_input_take_priority_over_visual_cues(cli
 @pytest.mark.parametrize("condition", ["A", "B"])
 def test_visual_cues_do_not_change_fixed_conditions(client, condition):
     turn = client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "Hello there.",
         "condition": condition,
         "visual_cue": {"emotion": "joy", "score": 1},
@@ -119,12 +125,15 @@ def test_visual_cues_do_not_change_fixed_conditions(client, condition):
 
 def test_invalid_multimodal_input_is_rejected(client):
     assert client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "hello", "visual_cue": {"emotion": "fear", "score": 0.9},
     }).status_code == 422
     assert client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "hello", "visual_cue": {"emotion": "joy", "score": 1.1},
     }).status_code == 422
     assert client.post("/api/interactions", json={
+        "mode": "demo",
         "text": "hello", "voice_energy": 1.1,
     }).status_code == 422
 
@@ -176,6 +185,7 @@ def test_indirect_affect_is_used_for_adaptation_and_repair_only_in_c(client):
     for condition in ("A", "B", "C"):
         session = str(uuid4())
         first = client.post("/api/interactions", json={
+        "mode": "demo",
             "text": anticipation, "condition": condition, "session_id": session,
         }).json()
         correction = send(client, "Actually, that caught me off guard.", session)
@@ -204,8 +214,8 @@ def test_distinct_user_emotions_select_an_approved_robot_expression(client, text
 
 
 def test_invalid_input_and_gesture(client):
-    assert client.post("/api/interactions", json={"text": " "}).status_code == 422
-    assert client.post("/api/interactions", json={"text": "hello", "gesture": "arbitrary"}).status_code == 422
+    assert client.post("/api/interactions", json={"mode": "demo", "text": " "}).status_code == 422
+    assert client.post("/api/interactions", json={"mode": "demo", "text": "hello", "gesture": "arbitrary"}).status_code == 422
     gestures = client.get("/api/gestures").json()
     assert len(gestures) == 6 and all(not row["physical_approved"] for row in gestures)
     with pytest.raises(ValueError):
@@ -235,5 +245,5 @@ def test_failed_dialogue_returns_502_without_event(tmp_path, failure):
 
     with TestClient(create_app(tmp_path / "events.sqlite3", dialogue=BrokenDialogue())) as client:
         session = str(uuid4())
-        assert client.post("/api/interactions", json={"session_id": session, "text": "hello"}).status_code == 502
+        assert client.post("/api/interactions", json={"mode": "demo", "session_id": session, "text": "hello"}).status_code == 502
         assert client.get(f"/api/sessions/{session}/events").json() == []

@@ -16,7 +16,8 @@ function normalized(text: string) {
   return text.toLowerCase().replace(/[^a-z\s]/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
-export function SetupCheck({ voice, microphoneId, onClose }: {
+export function SetupCheck({ voice, microphoneId, mode, onClose }: {
+  mode: 'demo' | 'study';
   voice?: SpeechSynthesisVoice; microphoneId: string; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -54,7 +55,7 @@ export function SetupCheck({ voice, microphoneId, onClose }: {
     if (request.current && !request.current.signal.aborted) return;
     const controller = new AbortController();
     request.current = controller;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(22000)]);
     playback.reset();
     setPreparing(true);
     setPlaybackAttempted(true);
@@ -66,7 +67,7 @@ export function SetupCheck({ voice, microphoneId, onClose }: {
       const [response, status] = await Promise.all([
         fetch('/api/interactions', {
           method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: phrase, condition: 'C', scenario_id: 'device-setup-v1' }),
+          body: JSON.stringify({ text: phrase, condition: 'C', mode, scenario_id: 'device-setup-v1' }),
         }),
         fetchWebotsStatus(signal).catch(() => null),
       ]);

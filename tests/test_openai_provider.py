@@ -9,7 +9,7 @@ from backend.openai_provider import OpenAIProvider
 
 
 @pytest.mark.parametrize("failure", [None, "invalid", "timeout"])
-def test_openai_is_mocked_and_reports_usage_or_fallback(tmp_path, failure):
+def test_openai_is_mocked_and_reports_usage_or_study_failure(tmp_path, failure):
     requests = []
 
     def respond(request):
@@ -31,18 +31,18 @@ def test_openai_is_mocked_and_reports_usage_or_fallback(tmp_path, failure):
     provider = OpenAIProvider(httpx.AsyncClient(transport=transport), "mock-model", 2, 8)
     with TestClient(create_app(tmp_path / "events.sqlite3", model_provider=provider)) as client:
         positive_response = client.post("/api/interactions", json={"text": "I passed my exam!"})
+        if failure:
+            assert positive_response.status_code == 502
+            result = positive_response.json()["detail"]
+            assert result["llm_invoked"] is True
+            if failure == "invalid":
+                assert result["usage"]["estimated_cost_usd"] == pytest.approx(0.00104)
+            assert client.get(f"/api/sessions/{result['session_id']}/events").json() == []
+            return
         assert positive_response.status_code == 200
         turn = positive_response.json()
-        assert turn["gesture"]["id"] == "JOY_01"
-        if failure:
-            assert turn["provider"] == "deterministic_fallback"
-            assert turn["metrics"]["model_failed"]
-            assert "wonderful news" in turn["reply"]
-            if failure == "invalid":
-                assert turn["metrics"]["usage"]["estimated_cost_usd"] == pytest.approx(0.00104)
-        else:
-            assert turn["provider"] == "openai"
-            assert turn["metrics"]["usage"]["estimated_cost_usd"] == pytest.approx(0.00104)
+        assert turn["gesture"]["id"] == "JOY_01" and turn["provider"] == "openai"
+        assert turn["metrics"]["usage"]["estimated_cost_usd"] == pytest.approx(0.00104)
         response = client.post("/api/interactions", json={
             "text": "Tell me more.", "session_id": turn["session_id"],
         })
@@ -52,6 +52,7 @@ def test_openai_is_mocked_and_reports_usage_or_fallback(tmp_path, failure):
         assert len(requests) == 2
 
 
+@pytest.mark.demo
 def test_model_pilot_locks_scenario_and_caps_structured_model_calls(tmp_path, monkeypatch):
     payloads = []
 
@@ -70,9 +71,9 @@ def test_model_pilot_locks_scenario_and_caps_structured_model_calls(tmp_path, mo
     provider = OpenAIProvider(httpx.AsyncClient(transport=httpx.MockTransport(respond)), "mock-snapshot")
     with TestClient(create_app(tmp_path / "model.sqlite3", model_provider=provider)) as client:
         scenario = {"scenario_id": "mixed-news-v1", "text": "Great, I failed my exam again."}
-        demo = client.post("/api/interactions", json={**scenario, "condition": "C"}).json()
+        demo = client.post("/api/interactions", json={**scenario, "condition": "C", "mode": "demo"}).json()
         assert demo["provider"] == "deterministic_demo"
-        assert client.post("/api/interactions", json={"text": "Hello"}).json()["provider"] == "deterministic_demo"
+        assert client.post("/api/interactions", json={"text": "Hello", "mode": "demo"}).json()["provider"] == "deterministic_demo"
         assert client.post("/api/interactions", json={
             **scenario, "session_id": demo["session_id"], "model_pilot": True,
         }).status_code == 409

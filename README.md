@@ -2,7 +2,7 @@
 
 EMORA-NAO is an MSc research prototype for emotional expression and conversational repair with a simulated NAO V5. Research Studio combines text and voice interaction, a live Webots camera, reviewed robot gestures, and reproducible evaluation workflows.
 
-- **Live interaction** uses offline English transcription and browser speech playback. Dialogue runs in deterministic demo mode or with an optional local Qwen model. In adaptive mode, a reviewed policy maps the current interpretation to an approved gesture.
+- **Live interaction** uses offline English transcription and browser speech playback. Study mode is the default. Demo mode is opt-in via `EMORA_ALLOW_DEMO=1` plus an explicit `mode: "demo"` request. Participant sessions always use study mode. In adaptive mode, a reviewed policy maps the current interpretation to an approved gesture.
 - **Motion Studio** lets operators author and preview simulated gestures. The physical NAO integration currently supports a read-only identity check. [Hardware guide](hardware/README.md)
 - **Research Studio** provides versioned A/B/C demo comparisons, API-driven B/C study sessions with a configured model, and a separate silent-gesture evaluation. Session and comparison exports include model and playback telemetry. [Live-study runbook](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test) · [Silent-gesture workflow](thesis/GESTURE_REPAIR_STUDY.md)
 
@@ -26,7 +26,7 @@ curl -fsS http://127.0.0.1:7860/api/health
 curl -fsS http://127.0.0.1:7860/api/simulator/ready
 ```
 
-The first endpoint reports the dialogue provider. The second requires both a connected Webots controller and a current camera frame. The default profile uses deterministic dialogue, binds only to VM loopback, and stores sessions in a named Docker volume. Paid API calls are disabled.
+The first endpoint reports the dialogue provider. The second requires both a connected Webots controller and a current camera frame. The default profile runs local Qwen, binds only to VM loopback, and stores sessions in a named Docker volume. Paid API calls are disabled.
 
 For **private access to an Azure VM**, run this from your own computer while the VM is up. Replace `azureuser` and `VM_HOST` with the VM login and hostname.
 
@@ -36,15 +36,17 @@ ssh -N -L 7860:127.0.0.1:7860 azureuser@VM_HOST
 
 While the tunnel is open, visit [localhost:7860](http://127.0.0.1:7860/) in your browser. For an HTTPS deployment, use a reverse proxy on the VM that forwards the full Studio and API to `127.0.0.1:7860`. Allow only the required proxy ports in Azure and restrict access for research sessions. Keep port `7860` private. [Other hosting options](HOSTING.md)
 
-### Optional local Qwen model
+## Study mode setup
 
-On Windows, run `& '.\Start EMORA Studio.cmd' -LocalModel` in PowerShell. On Linux or the VM, use:
+On Windows, launch **Start EMORA Studio.cmd** or run it with `-LocalModel` in PowerShell. On Linux or the VM, use:
 
 ```bash
-EMORA_DESKTOP_TARGET=webots-local-model docker compose -f compose.desktop.yml up -d --build --wait --wait-timeout 180
+EMORA_ALLOW_DEMO=0 EMORA_DESKTOP_TARGET=webots-local-model docker compose -f compose.desktop.yml up -d --build --wait --wait-timeout 180
 ```
 
-The first build downloads the pinned Qwen3 0.6B model and llama.cpp runtime. This profile needs more memory and disk than the deterministic profile and uses the same session volume. Check `/api/health` for `local_model`. The default profile can be started again with the standard Compose command above.
+The first build downloads the pinned Qwen3 0.6B model and llama.cpp runtime. This profile needs more memory and disk than the deterministic profile and uses the same session volume. Check `/api/health` for `local_model`. The container configures the loopback model automatically and keeps `EMORA_ENABLE_PAID_API=0`. For an unmanaged llama.cpp server, set `EMORA_LOCAL_MODEL_PORT` to its loopback port and `EMORA_LOCAL_MODEL_ID` to its served model alias. A configured provider is required before a study starts. Failed B/C inference returns HTTP 502 and saves a failed-session record instead of a successful turn. A new session is required after a recorded failure.
+
+For an explicitly opted-in software demo, use `EMORA_ALLOW_DEMO=1 EMORA_DESKTOP_TARGET=webots docker compose -f compose.desktop.yml up -d --build`. The demo UI sends `mode: "demo"` and shows a red warning. Explicit demo with a participant code returns HTTP 400. A demo request while the server gate is off returns HTTP 403.
 
 ## Demo and study runs
 
@@ -66,7 +68,7 @@ mkdir -p data
 .venv/bin/python -m uvicorn backend.main:create_app --factory --port 8765
 ```
 
-In a second terminal, run `npm --prefix frontend run dev` and open [localhost:3000](http://127.0.0.1:3000/). Stop the development servers before running the browser suite.
+For a standalone study backend, configure the loopback provider as above before starting Uvicorn. For an explicit demo smoke test, set `EMORA_ALLOW_DEMO=1` on Uvicorn. In a second terminal, run `npm --prefix frontend run dev` and open [localhost:3000](http://127.0.0.1:3000/). Stop the development servers before running the browser suite.
 
 ```bash
 .venv/bin/python -m pytest -q

@@ -252,3 +252,11 @@ dd { margin:0; font-size:14px; font-weight:650; }
 .expression-clips { display:grid; gap:8px; min-width:0; margin:0; padding:10px; border:1px solid var(--line); border-radius:9px; }
 .expression-clips legend { padding:0 6px; color:var(--mint); font-size:12px; }
 .expression-clips p { margin:0; }
+
+.demo-banner {
+  background: #761b25;
+  border: 1px solid #e66c78;
+  color: #fff;
+  padding: .6rem .8rem;
+  font-weight: 700;
+}

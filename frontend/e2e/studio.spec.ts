@@ -5,6 +5,7 @@ test('shows demo dialogue, expression, mock execution and correction', async ({ 
   await page.goto('/');
   await expect(page.getByText('API online')).toBeVisible();
   await expect(page.getByText('DETERMINISTIC DEMO', { exact: true })).toBeVisible();
+  await expect(page.getByRole('note')).toHaveText('DEMO MODE — NOT FOR PARTICIPANT DATA');
   await expect(page.locator('canvas')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Launch live NAO in Codespaces' }))
     .toHaveAttribute('href', /README\.md#launch-live-nao-in-codespaces$/);
@@ -683,4 +684,25 @@ test('assigns a reviewed clip, keeps it after reload, and scopes it to live adap
   await page.reload();
   await motionStudio.click();
   await expect(studio.getByRole('button', { name: 'Remove Joy clip' })).toHaveCount(0);
+});
+
+
+test('defaults to study and surfaces missing provider when demo is disabled', async ({ page }) => {
+  await page.route('**/api/health', route => route.fulfill({
+    json: { status: 'ok', provider: 'deterministic_demo', allow_demo: false },
+  }));
+  let submitted: string | undefined;
+  await page.route('**/api/interactions', route => {
+    submitted = route.request().postDataJSON().mode;
+    return route.fulfill({
+      status: 503, json: { detail: 'Study mode requires a configured LLM provider (local Qwen or OpenAI).' },
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByText('STUDY · MODEL REQUIRED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run all conditions' })).toBeDisabled();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('Hello there');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('alert')).toContainText('Study mode requires a configured LLM provider');
+  expect(submitted).toBe('study');
 });

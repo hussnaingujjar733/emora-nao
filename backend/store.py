@@ -48,6 +48,16 @@ class EventStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS evaluation_manifest ON evaluation_runs(mode, manifest)")
+            db.execute("CREATE TABLE IF NOT EXISTS study_failures (session_id TEXT PRIMARY KEY, result TEXT NOT NULL)")
+
+    def save_study_failure(self, session_id: UUID, failure: dict) -> None:
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT INTO study_failures VALUES (?, ?)", (str(session_id), json.dumps(failure)))
+
+    def study_failure(self, session_id: UUID) -> dict | None:
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT result FROM study_failures WHERE session_id = ?", (str(session_id),)).fetchone()
+        return json.loads(row[0]) if row else None
 
     def save_expression_clip(self, clip: dict) -> None:
         with closing(self.connect()) as db, db:
@@ -122,6 +132,7 @@ class EventStore:
                                       (str(session_id),)).fetchall()
             playback = db.execute("SELECT result FROM playback WHERE session_id = ? ORDER BY rowid",
                                   (str(session_id),)).fetchall()
-        return {"session_id": str(session_id),
+            failure = db.execute("SELECT result FROM study_failures WHERE session_id = ?", (str(session_id),)).fetchone()
+        return {"session_id": str(session_id), "study_failure": json.loads(failure[0]) if failure else None,
                 "interactions": [{"condition": "C", **json.loads(row[0])} for row in interactions],
                 "playback": [json.loads(row[0]) for row in playback]}

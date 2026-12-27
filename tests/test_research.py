@@ -65,11 +65,12 @@ def test_bad_event_sequence_is_rejected(tmp_path, speech_start, gesture_start, g
         assert result.status_code == 422
 
 
+@pytest.mark.demo
 def test_metrics_persist_across_restart_and_export_without_transcript(tmp_path):
     db = tmp_path / "study.sqlite3"
     with TestClient(create_app(db)) as client:
         turn = client.post("/api/interactions", json={
-            "text": "I passed my exam", "transcription_ms": 42.5,
+            "text": "I passed my exam", "mode": "demo", "transcription_ms": 42.5,
             "visual_cue": {"emotion": "joy", "score": 0.91}, "voice_energy": 0.08,
         }).json()
         recording = {"run_id": str(uuid4()), "interaction_id": turn["interaction_id"],
@@ -98,6 +99,7 @@ def test_metrics_persist_across_restart_and_export_without_transcript(tmp_path):
         assert rows[1]["outcome"] == "cancelled"
 
 
+@pytest.mark.demo
 def test_demo_comparison_requires_matching_complete_scenarios(tmp_path):
     class NoPaidModel:
         async def generate(self, *_):
@@ -108,7 +110,7 @@ def test_demo_comparison_requires_matching_complete_scenarios(tmp_path):
         sessions = {}
         for condition in "ABC":
             for index, prompt in enumerate(scenario["turns"]):
-                payload = {"text": prompt, "condition": condition, "scenario_id": scenario["id"]}
+                payload = {"text": prompt, "mode": "demo", "condition": condition, "scenario_id": scenario["id"]}
                 if index:
                     payload["session_id"] = sessions[condition.lower()]
                 response = client.post("/api/interactions", json=payload)
@@ -134,6 +136,7 @@ def test_demo_comparison_requires_matching_complete_scenarios(tmp_path):
         assert all(row["playback_runs"] == "0" and row["mean_end_to_end_ms"] == "" for row in rows)
 
 
+@pytest.mark.demo
 def test_device_setup_uses_an_isolated_unlisted_demo_scenario(tmp_path, monkeypatch):
     class NoPaidModel:
         async def generate(self, *_):
@@ -141,7 +144,7 @@ def test_device_setup_uses_an_isolated_unlisted_demo_scenario(tmp_path, monkeypa
 
     monkeypatch.setenv("EMORA_MODEL_PILOT_REQUEST_LIMIT", "4")
     with TestClient(create_app(tmp_path / "device.sqlite3", model_provider=NoPaidModel())) as client:
-        scenario = {"scenario_id": "device-setup-v1", "condition": "C", "text": "I passed my exam!"}
+        scenario = {"scenario_id": "device-setup-v1", "mode": "demo", "condition": "C", "text": "I passed my exam!"}
         assert all(item["id"] != scenario["scenario_id"] for item in client.get("/api/research/scenarios").json())
         assert client.post("/api/interactions", json={**scenario, "model_pilot": True}).status_code == 422
         assert client.post("/api/interactions", json={**scenario, "text": "private speech"}).status_code == 409
@@ -152,6 +155,7 @@ def test_device_setup_uses_an_isolated_unlisted_demo_scenario(tmp_path, monkeypa
         assert client.get("/api/research/comparison", params=sessions).status_code == 422
 
 
+@pytest.mark.demo
 def test_built_studio_and_api_share_one_origin(tmp_path, monkeypatch):
     frontend = tmp_path / "dist"
     frontend.mkdir()
@@ -166,23 +170,34 @@ def test_built_studio_and_api_share_one_origin(tmp_path, monkeypatch):
         assert client.get("/assets/app.js").text == "console.log('studio')"
         assert client.get("/api/health").json()["status"] == "ok"
         assert client.get("/api/research/scenarios").json()
-        response = client.post("/api/interactions", json={"text": "I passed my exam!"})
+        response = client.post("/api/interactions", json={"text": "I passed my exam!", "mode": "demo"})
         assert response.json()["gesture"]["id"] == "JOY_01"
         assert client.get("/api/missing").status_code == 404
 
 
-def test_comparison_counts_one_confirmed_webots_delivery_per_turn(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", [pytest.param("demo", marks=pytest.mark.demo), "study"])
+def test_comparison_counts_one_confirmed_webots_delivery_per_turn(tmp_path, monkeypatch, mode):
+    class StudyModel:
+        provider_id = "local_model"
+        model = "checked-model"
+
+        async def generate(self, text, interpretation, history, condition):
+            return StructuredReply(reply="Thank you for sharing.", emotion=interpretation.emotion,
+                                   uncertain=False, correction=False), Usage(input_tokens=2, output_tokens=1)
+
+    model = StudyModel() if mode == "study" else None
+    participant = {"participant_id": "P01", "condition_order": "ABC"} if model else {}
     monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
     auth = {"X-Emora-Simulator-Token": "test-token"}
     db = tmp_path / "webots.sqlite3"
     controller = "/api/simulator/controller"
-    with TestClient(create_app(db)) as client:
+    with TestClient(create_app(db, model_provider=model)) as client:
         scenario = client.get("/api/research/scenarios").json()[0]
         sessions = {}
         condition_c = []
         for condition in "ABC":
             for text in scenario["turns"]:
-                payload = {"text": text, "condition": condition, "scenario_id": scenario["id"]}
+                payload = {"text": text, "mode": mode, "condition": condition, "scenario_id": scenario["id"], **participant}
                 if condition.lower() in sessions:
                     payload["session_id"] = sessions[condition.lower()]
                 response = client.post("/api/interactions", json=payload)
@@ -241,17 +256,23 @@ def test_comparison_counts_one_confirmed_webots_delivery_per_turn(tmp_path, monk
                     assert client.put(f"/api/sessions/{turn['session_id']}/playback", json=browser).status_code == 204
                 assert compare_count() == 1
 
-    with TestClient(create_app(db)) as restarted:
+    with TestClient(create_app(db, model_provider=model)) as restarted:
         rows = list(csv.DictReader(io.StringIO(restarted.get(
             "/api/research/comparison", params={**sessions, "format": "csv"},
         ).text)))
         assert [row["playback_runs"] for row in rows] == ["0", "0", "3"]
         assert rows[2]["end_to_end_samples"] == "3"
+        assert rows[2]["participant_id"] == participant.get("participant_id", "")
+        assert rows[2]["llm_invoked"] == ("True" if model else "False")
         assert float(rows[2]["mean_end_to_end_ms"]) > 0
         assert rows[2]["mean_backend_response_ms"] == rows[2]["mean_response_ms"]
 
 
-def test_study_comparison_links_participant_and_requires_model_invocation(tmp_path, caplog):
+@pytest.mark.demo
+def test_study_comparison_links_participant_and_requires_model_invocation(tmp_path, caplog, monkeypatch):
+    monkeypatch.setenv("EMORA_SIMULATOR_TOKEN", "test-token")
+    controller = "/api/simulator/controller"
+    auth = {"X-Emora-Simulator-Token": "test-token"}
     class StudyModel:
         provider_id = "local_model"
         model = "checked-model"
@@ -275,7 +296,8 @@ def test_study_comparison_links_participant_and_requires_model_invocation(tmp_pa
             assert first["mode"] == "study"
             assert first["scenario_id"] == "mixed-news-v1" and first["scenario_version"] == "v1"
             payload = {"session_id": first["session_id"], "text": "Actually, I'm happy."}
-            for override in ({"mode": "demo"}, {"participant_id": "P02"}, {"condition_order": "CB"}):
+            assert client.post("/api/interactions", json={**payload, "mode": "demo"}).status_code == 400
+            for override in ({"participant_id": "P02"}, {"condition_order": "CB"}):
                 assert client.post("/api/interactions", json={**payload, **override}).status_code == 409
             last = client.post("/api/interactions", json=payload)
             assert last.status_code == 200
@@ -288,6 +310,20 @@ def test_study_comparison_links_participant_and_requires_model_invocation(tmp_pa
                 assert turn["metrics"]["response_ms"] >= turn["metrics"]["llm_inference_ms"]
                 assert turn["metrics"]["voice_transcribed"] is False
             sessions[condition.lower()] = first["session_id"]
+            if condition == "C":
+                assert first["metrics"]["clarification"] and first["metrics"]["clarification_reason"]
+                assert first["signals"]["visual_cue"] is None
+                assert client.post(controller + "/next", headers=auth).status_code == 200
+                path = f"/api/simulator/sessions/{first['session_id']}/interactions/{first['interaction_id']}"
+                job = client.post(path)
+                assert job.status_code == 201
+                job_id = job.json()["id"]
+                assert client.post(controller + "/next", headers=auth).json()["id"] == job_id
+                endpoint = controller + "/jobs/" + job_id
+                assert client.post(endpoint, headers=auth, json={"state": "started"}).status_code == 204
+                assert client.post(endpoint, headers=auth, json={
+                    "state": "completed", "simulated_ms": 672,
+                }).status_code == 204
         assert model.calls == ["B", "B", "C", "C"]
         assert caplog.text.count("without study approval") == 2
 
@@ -295,6 +331,8 @@ def test_study_comparison_links_participant_and_requires_model_invocation(tmp_pa
         assert report["mode"] == "study" and report["scenario_version"] == "v1"
         assert report["participant_id"] == "P01" and report["condition_order"] == "BC"
         assert all(run["summary"]["llm_invoked"] for run in report["runs"].values())
+        assert report["runs"]["C"]["summary"]["playback_runs"] == 1
+        assert report["runs"]["C"]["summary"]["clarifications"] == 1
         rows = list(csv.DictReader(io.StringIO(client.get(
             "/api/research/comparison", params={**sessions, "format": "csv"},
         ).text)))
@@ -324,6 +362,13 @@ def test_study_fails_closed_before_writing_a_demo_turn(tmp_path, caplog, echo):
     with TestClient(create_app(tmp_path / "failure.sqlite3", model_provider=FailingModel())) as client:
         assert client.post("/api/interactions", json=payload).status_code == 502
         assert client.get(f"/api/sessions/{session}/events").json() == []
+        failure = client.get(f"/api/sessions/{session}/research").json()["study_failure"]
+        assert failure["llm_invoked"] and failure["session_id"] == session
+        assert client.post("/api/interactions", json=payload).status_code == 409
+    with TestClient(create_app(tmp_path / "failure.sqlite3")) as restarted:
+        rows = list(csv.DictReader(io.StringIO(restarted.get(f"/api/sessions/{session}/research?format=csv").text)))
+        assert [row["kind"] for row in rows] == ["study_failure"]
+        assert rows[0]["outcome"] == "error" and rows[0]["llm_invoked"] == "True"
     assert "Study model unavailable" in caplog.text and "Study inference failed" in caplog.text
 
 
@@ -338,10 +383,11 @@ def test_study_c_clarifies_an_ambiguous_self_report_without_camera(tmp_path, cap
     with TestClient(create_app(tmp_path / "study.sqlite3", model_provider=StudyModel())) as client:
         caplog.set_level("INFO", logger="backend.main")
         result = client.post("/api/interactions", json={
-            "mode": "study", "text": "I’m feeling tense.", "condition": "C",
+            "text": "I’m feeling tense.", "condition": "C", "participant_id": "P01",
         })
         assert result.status_code == 200
         turn = result.json()
+        assert turn["mode"] == "study" and turn["participant_id"] == "P01"
         assert turn["metrics"]["llm_invoked"] and turn["metrics"]["clarification"]
         assert turn["metrics"]["clarification_reason"] == "ambiguous_self_report"
         assert turn["signals"]["visual_cue"] is None and not turn["signals"]["visual_used"]
@@ -352,3 +398,47 @@ def test_study_c_clarifies_an_ambiguous_self_report_without_camera(tmp_path, cap
         assert client.post("/api/interactions", json={
             "mode": "study", "text": "I’m feeling tense and worried.", "condition": "C",
         }).json()["metrics"]["clarification"] is False
+
+
+@pytest.mark.parametrize("allow_demo", [False, True])
+def test_participant_sessions_cannot_opt_into_demo(tmp_path, monkeypatch, allow_demo):
+    monkeypatch.setenv("EMORA_ALLOW_DEMO", "1" if allow_demo else "0")
+    with TestClient(create_app(tmp_path / "defaults.sqlite3")) as client:
+        assert client.get("/api/health").json()["allow_demo"] is allow_demo
+        canned = client.post("/api/interactions", json={"text": "Hello", "mode": "demo"})
+        assert canned.status_code == (200 if allow_demo else 403)
+        if allow_demo:
+            session = canned.json()["session_id"]
+            assert client.post("/api/interactions", json={"text": "Hello", "session_id": session}).status_code == 403
+        invalid = client.post("/api/interactions", json={"text": "Hello", "mode": "demo", "participant_id": "P01"})
+        assert invalid.status_code == 400
+        assert invalid.json()["detail"] == "Participant sessions must use study mode; demo mode is not allowed with a participant_id."
+        for values in ({}, {"participant_id": "P01"}, {"mode": "study", "condition": "A"}):
+            result = client.post("/api/interactions", json={"text": "Hello", **values})
+            assert result.status_code == 503
+            assert result.json()["detail"] == "Study mode requires a configured LLM provider (local Qwen or OpenAI)."
+
+
+def test_study_that_loses_provider_records_uninvoked_failure(tmp_path):
+    class StudyModel:
+        provider_id = "local_model"
+        model = "checked-model"
+
+        async def generate(self, *_):
+            return StructuredReply(reply="Thank you for sharing.", emotion=Emotion.JOY,
+                                   uncertain=False, correction=False), Usage(input_tokens=2, output_tokens=1)
+
+    db = tmp_path / "study.sqlite3"
+    with TestClient(create_app(db, model_provider=StudyModel())) as client:
+        response = client.post("/api/interactions", json={"text": "Hello", "condition": "B", "participant_id": "P01"})
+        assert response.status_code == 200 and response.json()["metrics"]["llm_invoked"]
+        session = response.json()["session_id"]
+
+    with TestClient(create_app(db)) as restarted:
+        response = restarted.post("/api/interactions", json={"session_id": session, "text": "Continue"})
+        assert response.status_code == 503
+        export = restarted.get(f"/api/sessions/{session}/research").json()
+        assert len(export["interactions"]) == 1
+        assert export["study_failure"]["reason"] == "provider_unavailable"
+        assert export["study_failure"]["llm_invoked"] is False
+        assert export["study_failure"]["participant_id"] == "P01"

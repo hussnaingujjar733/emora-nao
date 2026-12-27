@@ -14,14 +14,14 @@ Repeat on available Chrome, Firefox and Safari devices. The browser reports life
 
 ## Comparison export acceptance
 
-1. Open **Experiment Studio** and use **Run all conditions** for a text-only demo. Download the comparison CSV and confirm `mode=demo`, the scenario ID and version, blank participant fields, and zero playback for the reference sessions.
+1. Start a test instance with `EMORA_ALLOW_DEMO=1`. Open **Experiment Studio** and use **Run all conditions** for a text-only demo. Download the comparison CSV and confirm `mode=demo`, the scenario ID and version, blank participant fields, and zero playback for the reference sessions.
 2. With the live Webots viewport active, start each condition individually for the same scenario. Submit the prompts in order and wait for each linked Webots motion to complete. Select **Compare A / B / C** after the jobs complete. In the export, compare `playback_runs` with the number of turns that delivered a motion or speech.
 3. Replay a completed turn and re-export. Its raw session log should include the replay, while the comparison count stays fixed. Check `mean_backend_response_ms` and `mean_end_to_end_ms` separately. The latter includes any wait before starting playback.
 4. On a recorded-and-submitted voice turn, check `voice_transcribed=true` in the session export. On a typed turn it is false. Use the [study API checks](thesis/PILOT_RUNBOOK.md#local-qwen-study-smoke-test) to verify model invocation independently of the demo.
 
 ## Windows desktop launcher
 
-1. Start Docker Desktop in Linux container mode. Double-click **Start EMORA Studio.cmd** and wait for the Studio browser window and **Live Webots camera**. With the default profile, the banner reads **DETERMINISTIC DEMO**.
+1. Start Docker Desktop in Linux container mode. Double-click **Start EMORA Studio.cmd** and wait for the Studio browser window and **Live Webots camera**. The default profile starts local Qwen. An opted-in demo displays **DEMO MODE — NOT FOR PARTICIPANT DATA**.
 2. Open **Microphone and camera**. Grant the relevant permissions when starting a recording or preview. With a USB microphone plugged in, choose it and record a phrase while speaking into that device. Stop, confirm the expected transcript and repeat with **Default microphone**.
 3. Select a laptop or USB camera and choose **Show my camera**. Switch sources and verify the image changes. Close **Microphone and camera** and confirm the camera activity indicator turns off. Reopen the controls and start a fresh preview.
 4. With the camera preview active, enable **Use local expression cues**. On first use, allow the pinned runtime and face model to download. Confirm a possible cue appears only when the model sees a strong expression, then send a neutral text turn and verify the robot asks a cautious clarification without an expressive gesture. Send a direct self-report such as “I feel sad” and verify the text remains authoritative. Turn analysis off and close the controls; confirm the camera indicator stops.

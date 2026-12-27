@@ -1,6 +1,6 @@
 # Reproduce the B/C pilot
 
-Start the local Studio and official Webots NAO V5 using the [simulator guide](../simulation/README.md). Open the Studio once and confirm that the Webots controller is connected. Keep paid APIs disabled for automated rehearsals.
+Start the local Studio and official Webots NAO V5 using the [simulator guide](../simulation/README.md). Open the Studio once and confirm that the Webots controller is connected. Keep paid APIs disabled and start the demo profile with `EMORA_ALLOW_DEMO=1` for the deterministic browser rehearsal.
 
 From the repository root:
 
@@ -26,7 +26,7 @@ JiWER counts normalized word errors. The runner resamples the same inputs once p
 
 ## Local Qwen study smoke test
 
-Start the [local Qwen profile](../README.md#optional-local-qwen-model) on localhost or through your authorized private tunnel. Keep paid APIs disabled. Confirm that `GET /api/health` reports `local_model`. For the example below, use Bash with `curl` and `jq`.
+Start the [local Qwen profile](../README.md#study-mode-setup) on localhost or through your authorized private tunnel. Keep paid APIs disabled. Confirm that `GET /api/health` reports `local_model`. For the example below, use Bash with `curl` and `jq`.
 
 Test the API with the versioned scenario `mixed-news-v1` and a synthetic participant code. Each condition gets a fresh session. The first request fixes the condition, mode, scenario, and optional participant fields. Follow-up requests reuse the returned session ID and send the next prompt exactly as registered. A warning about the unapproved scenario is expected during this software check. Supervisor and ethics approval apply independently of API mode.
 
@@ -58,7 +58,7 @@ curl -fsS --get --data-urlencode "b=$b" --data-urlencode "c=$c" \
 EOF
 ```
 
-Expect two rows with `mode=study`, `participant_id=TEST01`, `condition_order=BC`, `scenario_version=v1` and `llm_invoked=True`. B should retain neutral gestures. C should clarify on the mixed-news prompt and record a repair on the correction. Use the same comparison query with `format=json` for the turn-level records, including C's `clarification_reason`. This API example only submits text, so both playback counts will be zero. The [browser acceptance checklist](../BROWSER_ACCEPTANCE.md#comparison-export-acceptance) covers linked playback. Study API errors return HTTP 503 for a missing provider or HTTP 502 for failed inference, with no turn saved.
+Expect two rows with `mode=study`, `participant_id=TEST01`, `condition_order=BC`, `scenario_version=v1` and `llm_invoked=True`. B should retain neutral gestures. C should clarify on the mixed-news prompt and record a repair on the correction. Use the same comparison query with `format=json` for the turn-level records, including C's `clarification_reason`. This API example only submits text, so both playback counts will be zero. The [browser acceptance checklist](../BROWSER_ACCEPTANCE.md#comparison-export-acceptance) covers linked playback. Study API errors return HTTP 503 for a missing provider or HTTP 502 for failed inference. Failed inference records a separate study failure. Use a new session after a recorded failure.
 
 ### Export field reference
 
@@ -75,6 +75,6 @@ Session exports retain individual playback attempts, motion duration in simulate
 
 ## Capped model pilot controls
 
-The standard launcher and automated runner use deterministic dialogue. After explicit live approval, use a dedicated local API instance with one server process. Configure `EMORA_ENABLE_PAID_API=1`, an approved `EMORA_OPENAI_MODEL`, a securely supplied `OPENAI_API_KEY`, and the approved positive `EMORA_MODEL_PILOT_REQUEST_LIMIT`. Requests to `POST /api/interactions` must select condition B or C, a versioned scenario and `"model_pilot": true` when starting the session. Ordinary sessions with an implicit mode remain deterministic on this capped instance. Model choice and output limits are shared across conditions. Expected local C policy overrides are logged separately from actual model failures.
+The standard launcher starts local Qwen. The deterministic rehearsal runner requires explicit demo opt-in. After explicit live approval, use a dedicated local API instance with one server process. Configure `EMORA_ENABLE_PAID_API=1`, an approved `EMORA_OPENAI_MODEL`, a securely supplied `OPENAI_API_KEY`, and the approved positive `EMORA_MODEL_PILOT_REQUEST_LIMIT`. Requests to `POST /api/interactions` must select condition B or C, a versioned scenario and `"model_pilot": true` when starting the session. Sessions without an explicit mode use study mode and share the cap for B/C calls. Model choice and output limits are shared across conditions. Expected local C policy overrides are logged separately from actual model failures.
 
 Model-pilot calls and explicit B/C study calls share the configured ceiling. Failed calls also count. The ceiling applies to this process and resets on restart. It limits attempts rather than guaranteeing a currency amount. Configure account billing controls before authorizing a live run. Keep the software pilot output separate from participant measurements and complete device acceptance and supervisor and ethics approval before collection.

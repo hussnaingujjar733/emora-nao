@@ -118,7 +118,7 @@ The [Overleaf project](thesis/overleaf/README.md) includes an A4 cover, compiled
 
 ## Windows desktop launcher and local media
 
-The launcher uses Docker Compose to start Webots on localhost, reuse an existing build and keep research sessions in a named volume. It waits for the simulator controller and camera frame before opening Studio. The default profile makes deterministic replies. The optional profile runs Qwen locally.
+The launcher uses Docker Compose to start Webots on localhost, reuse an existing build and keep research sessions in a named volume. It waits for the simulator controller and camera frame before opening Studio. The default profile runs Qwen locally. Explicitly opted-in software demos remain available.
 
 Live Interaction and Motion Studio share microphone selection. The setup check uses the same choice. The webcam preview supports local cameras and stops streams when the controls close or a device changes. The physical NAO identity probe reports V5 and V6 profile matches and retains the movement gate. Windows device acceptance, a real lab SDK connection and physical gestures require the target equipment.
 

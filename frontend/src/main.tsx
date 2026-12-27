@@ -21,6 +21,7 @@ type Turn = {
   condition: Condition;
   scenario_id: string | null;
   model_pilot: boolean;
+  mode: 'demo' | 'study';
   session_id: string;
   reply: string;
   provider: string;
@@ -50,7 +51,9 @@ const replyLabels: Record<string, string> = {
 
 function Studio() {
   const [health, setHealth] = useState<Health>('checking');
-  const [provider, setProvider] = useState('deterministic_demo');
+  const [provider, setProvider] = useState('');
+  const [allowDemo, setAllowDemo] = useState(false);
+  const sessionMode = allowDemo && provider === 'deterministic_demo' ? 'demo' : 'study';
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState('');
   const [pending, setPending] = useState(false);
@@ -128,6 +131,7 @@ function Studio() {
       if (!response.ok) throw new Error('Health check failed');
       const status = await response.json();
       setProvider(status.provider);
+      setAllowDemo(status.allow_demo === true);
       setHealth('online');
     }).catch(() => { if (!controller.signal.aborted) setHealth('offline'); });
     return () => controller.abort();
@@ -252,7 +256,7 @@ function Studio() {
   async function submitTurn(inputText: string, transcriptionMs: number | null, voiceTurn?: AudioContext,
     recordedVoiceEnergy: number | null = voiceEnergyRef.current) {
     const message = inputText.trim();
-    if (submitting.current) return;
+    if (submitting.current || health === 'checking') return;
     if (!message) {
       if (voiceTurn) {
         stopHandsFree();
@@ -276,12 +280,17 @@ function Studio() {
           text: message, condition, transcription_ms: transcriptionMs,
           visual_cue: visualAffectRef.current,
           voice_energy: recordedVoiceEnergy,
-          ...(pilot ? { scenario_id: pilot.scenario.id, mode: 'demo' } : {}),
+          mode: pilot?.mode ?? sessionMode,
+          ...(pilot ? { scenario_id: pilot.scenario.id } : {}),
           ...(session.current ? { session_id: session.current } : {}),
         }),
         signal: AbortSignal.timeout(provider === 'local_model' ? 22000 : 12000),
       });
-      if (!response.ok) throw new Error('The studio could not process this message. Try again.');
+      if (!response.ok) {
+        const { detail } = await response.json().catch(() => ({}));
+        throw new Error((typeof detail === 'string' ? detail : detail?.message) ||
+          'The studio could not process this message. Try again.');
+      }
       const turn: Turn = await response.json();
       session.current = turn.session_id;
       if (pilot && messages.length + 1 === pilot.scenario.turns.length) {
@@ -334,21 +343,25 @@ function Studio() {
     ? simulation.job?.expression_clip_name : undefined;
   const displayedExpression = previewGesture?.split('_')[0]?.toLowerCase() ?? latest?.robot_expression ?? 'neutral';
   const metrics = latest?.metrics;
-  const mode = modes[provider] ?? modes.deterministic_demo;
+  const demoActive = (pilot?.mode ?? sessionMode) === 'demo' || latest?.mode === 'demo';
+  const mode = !demoActive && provider === 'deterministic_demo'
+    ? { label: 'STUDY · MODEL REQUIRED', caption: 'Study requires an LLM' }
+    : modes[provider];
   const handsFreeSupported = microphone.supported && playback.supported && typeof AudioContext === 'function';
   const voiceStatus = reviewing ? 'Review spoken text' : pending ? 'Preparing reply' : playback.speaking ? 'Speaking reply'
     : playback.webotsActive ? 'Waiting for Webots motion' : microphone.status === 'recording' ? 'Listening · pause to send'
     : microphone.status === 'transcribing' ? 'Transcribing' : microphone.status;
   return <div className="studio">
     <header className="top"><div className="brand"><span className="logo" aria-hidden="true">◈</span> EMORA<span className="accent">·</span>NAO <span className="version">2.0</span></div>
-      <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span><span className="mode">{mode.label}</span></div>
+      <div className="header-status"><span className={'health ' + health}><i />{health === 'online' ? 'API online' : health === 'offline' ? 'API offline' : 'Checking API'}</span>{mode && <span className="mode">{mode.label}</span>}</div>
     </header>
     <main>
+      {demoActive && <p className="demo-banner" role="note">DEMO MODE — NOT FOR PARTICIPANT DATA</p>}
       <div className="intro setup-entry"><div><h1>Research Studio</h1><p>Human–robot interaction, emotional adaptation and conversational repair.</p></div>
         <button type="button" className="secondary" disabled={pending || microphone.busy || simulation.running || playback.webotsActive || handsFree}
           onClick={() => { playback.cancel(); setSetupCheck(true); }}>Check my setup</button>
       </div>
-      {setupCheck && <SetupCheck voice={voice} microphoneId={microphoneId}
+      {setupCheck && <SetupCheck voice={voice} microphoneId={microphoneId} mode={sessionMode}
         onClose={() => setSetupCheck(false)} />}
       <nav className="studio-nav" aria-label="Studio sections">
         <a href="#interaction" onClick={() => { if (!simulation.running) setMotionStudio(false); }}>Live interaction</a>
@@ -396,7 +409,7 @@ function Studio() {
           microphoneId={microphoneId} onMicrophoneChange={setMicrophoneId}
           assignments={expressionAssignments} onAssignmentsChange={setExpressionAssignments} />
           : <section className="panel conversation" aria-labelledby="conversation-heading">
-          <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode.caption}</p></div>
+          <div className="panel-header"><div><h2 id="conversation-heading">Conversation</h2><p>Text interaction · {mode?.caption ?? 'Study mode'}</p></div>
             <div className="audio-controls">
               {voices.length > 1 && <select aria-label="Playback voice" value={voiceId} onChange={event => setVoiceId(event.target.value)}>
                 <option value="">Default local voice</option>
@@ -457,12 +470,12 @@ function Studio() {
               onVisualAffect={setVisualAffect}
               microphoneBusy={microphone.busy || handsFree} recording={microphone.status === 'recording'}
               disabled={Boolean(pilot || setupCheck)} />
-            <form onSubmit={send}><input readOnly={microphone.busy || (handsFree && !reviewing)} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={pending || microphone.busy || simulatorMoving || (handsFree && !reviewing) || !text.trim()}>{pending ? 'Sending…' : reviewing ? 'Send transcript' : 'Send'}</button></form>
+            <form onSubmit={send}><input readOnly={microphone.busy || (handsFree && !reviewing)} ref={input} aria-label="Your message" placeholder="Type a message…" value={text} maxLength={2000} onChange={event => setText(event.target.value)} /><button className="send" disabled={health === 'checking' || pending || microphone.busy || simulatorMoving || (handsFree && !reviewing) || !text.trim()}>{pending ? 'Sending…' : reviewing ? 'Send transcript' : 'Send'}</button></form>
             {error && <p className="error" role="alert">{error}</p>}
           </div>
         </section>}
       </div>
-      <ResearchLab pilot={pilot} step={messages.length} history={history} busy={pending || microphone.busy || handsFree || showMotionStudio}
+      <ResearchLab allowDemo={allowDemo} sessionMode={sessionMode} demoBannerVisible={demoActive} pilot={pilot} step={messages.length} history={history} busy={health === 'checking' || pending || microphone.busy || handsFree || showMotionStudio}
         onStart={startPilot} onPrompt={prompt => { setText(prompt); setRecognitionMs(null); input.current?.focus(); }} onRun={remember} />
       <section className="panel telemetry" id="telemetry" aria-label="Latest interaction metrics">
         <div className="panel-header"><div><h2>Interaction telemetry</h2><p>{latest ? 'Latest logged turn' : 'Metrics appear after the first turn'}</p></div>
