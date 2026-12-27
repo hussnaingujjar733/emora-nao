@@ -23,12 +23,15 @@ from .evaluation import evaluation_router
 from .gestures import REGISTRY, Gesture, MockRobot, RobotAdapter, RobotAdapterInfo, RobotEvent, validate_gesture
 from .local_model import LocalModelProvider
 from .openai_provider import MODEL_IDS, ModelProvider, ModelResponseError, OpenAIProvider, Usage
-from .research import SCENARIOS, SETUP_PROMPT, SETUP_SCENARIO_ID, Condition, research_router
+from .research import (
+    SCENARIOS, SETUP_PROMPT, SETUP_SCENARIO_ID, Condition, SessionMode, research_router, scenario_version, session_mode,
+)
 from .robot_adapters import build_robot_registry
 from .simulator import simulator_router
 from .store import EventStore
 
 logger = logging.getLogger(__name__)
+VISUAL_CLARIFICATION_THRESHOLD = 0.8
 
 
 class VisualCue(BaseModel):
@@ -44,6 +47,9 @@ class TurnInput(BaseModel):
     condition: Condition | None = None
     scenario_id: str | None = Field(default=None, max_length=80)
     model_pilot: bool | None = None
+    mode: Literal["demo", "study"] | None = None
+    participant_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+    condition_order: Literal["ABC", "ACB", "BAC", "BCA", "CAB", "CBA", "BC", "CB"] | None = None
     transcription_ms: float | None = Field(default=None, ge=0, le=120000)
     visual_cue: VisualCue | None = None
     voice_energy: float | None = Field(default=None, ge=0, le=1)
@@ -56,6 +62,7 @@ class ModalitySignals(BaseModel):
 
 
 class Metrics(BaseModel):
+    # Server handling time, including session-lock wait and configured inference, excluding playback.
     response_ms: float
     dialogue_ms: float
     clarification: bool
@@ -63,16 +70,27 @@ class Metrics(BaseModel):
     model_failed: bool = False
     usage: Usage | None = None
     transcription_ms: float | None = None
+    voice_transcribed: bool = False
+    llm_invoked: bool = False
+    llm_provider: str | None = None
+    llm_model: str | None = None
+    llm_inference_ms: float | None = None
+    clarification_reason: str | None = None
 
 
 class TurnEvent(BaseModel):
     interaction_id: UUID
     session_id: UUID
     created_at: datetime
+    turn_started_at: datetime | None = None
     provider: str
     condition: Condition = Condition.C
     scenario_id: str | None = None
     scenario_step: int | None = None
+    scenario_version: str | None = None
+    mode: SessionMode | None = None
+    participant_id: str | None = None
+    condition_order: str | None = None
     model_pilot: bool = False
     model: str | None = None
     interpretation: Interpretation
@@ -201,6 +219,7 @@ def create_app(
     async def interact(payload: TurnInput):
         nonlocal pilot_requests
         started = perf_counter()
+        turn_started_at = datetime.now(UTC)
         async with locks[payload.session_id.int % len(locks)]:
             last = store.latest(payload.session_id)
             condition = Condition(last.get("condition", "C")) if last else (payload.condition or Condition.C)
@@ -212,6 +231,34 @@ def create_app(
             model_pilot = last.get("model_pilot", False) if last else bool(payload.model_pilot)
             if payload.model_pilot is not None and payload.model_pilot != model_pilot:
                 raise HTTPException(409, "Model pilot mode is fixed for this session.")
+            participant_id = last.get("participant_id") if last else payload.participant_id
+            condition_order = last.get("condition_order") if last else payload.condition_order
+            if last and ((payload.participant_id is not None and payload.participant_id != participant_id)
+                         or (payload.condition_order is not None and payload.condition_order != condition_order)):
+                raise HTTPException(409, "Participant and condition order are fixed for this session.")
+            if last:
+                mode = session_mode(last)
+                if payload.mode is not None and payload.mode != mode:
+                    raise HTTPException(409, "Research mode is fixed for this session.")
+            elif model_pilot:
+                mode = "model_pilot"
+            elif payload.mode is not None:
+                mode = payload.mode
+            elif participant_id is not None or condition_order is not None:
+                mode = "study"
+            else:
+                mode = ("interactive" if app.state.model and condition != Condition.A
+                        and scenario_id is None and not pilot_limit else "demo")
+            if model_pilot and payload.mode is not None:
+                raise HTTPException(422, "Model pilot and explicit research mode are separate.")
+            if mode != "study" and (participant_id is not None or condition_order is not None):
+                raise HTTPException(422, "Participant metadata requires study mode.")
+            if condition_order is not None and condition.value not in condition_order:
+                raise HTTPException(422, "The session condition must appear in the condition order.")
+            study_model_required = mode == "study" and condition != Condition.A
+            if study_model_required and not getattr(app.state.model, "model", None):
+                logger.error("Study model unavailable for condition %s in session %s", condition, payload.session_id)
+                raise HTTPException(503, "Study mode requires a configured language model for B and C.")
             if model_pilot and (condition == Condition.A or scenario_id is None):
                 raise HTTPException(422, "Model pilots require a B or C scenario.")
             if model_pilot and (not app.state.model or not pilot_limit):
@@ -219,13 +266,16 @@ def create_app(
             step = None
             if scenario_id is not None:
                 if scenario_id == SETUP_SCENARIO_ID:
-                    if model_pilot or condition != Condition.C:
+                    if mode != "demo" or condition != Condition.C:
                         raise HTTPException(422, "Device setup uses the adaptive demo condition.")
                     prompts = [SETUP_PROMPT]
                 else:
                     scenario = SCENARIOS.get(scenario_id)
                     if scenario is None:
                         raise HTTPException(422, "Unknown scenario version.")
+                    if mode == "study" and last is None and not scenario.get("study_approved", False):
+                        logger.warning("Study session %s uses scenario %s without study approval",
+                                       payload.session_id, scenario_id)
                     prompts = scenario["turns"]
                 step = last["scenario_step"] + 1 if last else 0
                 if step >= len(prompts) or payload.text != prompts[step]:
@@ -237,7 +287,7 @@ def create_app(
                 # Preserve the frozen emotion labels of the original exam pilot.
                 if scenario_id == "exam-repair-v1" and interpretation.emotion == Emotion.RELIEF:
                     interpretation.emotion = Emotion.JOY
-                if (payload.visual_cue and payload.visual_cue.score >= 0.8
+                if (payload.visual_cue and payload.visual_cue.score >= VISUAL_CLARIFICATION_THRESHOLD
                         and interpretation.emotion == Emotion.NEUTRAL
                         and not interpretation.uncertain and not interpretation.correction
                         and scenario_id is None):
@@ -247,7 +297,8 @@ def create_app(
                         "anger": "I may be misreading your expression, but you look a little tense. How are you feeling?",
                         "surprise": "I may be misreading your expression, but you look surprised. How are you feeling?",
                     }[payload.visual_cue.emotion]
-                    interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True, clarification=cue_text)
+                    interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True, clarification=cue_text,
+                                                    clarification_reason="visual_cue_without_text_affect")
                     signals.visual_used = True
             else:
                 interpretation = Interpretation(emotion=Emotion.NEUTRAL)
@@ -263,23 +314,30 @@ def create_app(
             usage = None
             model_failed = False
             configured_model = None
-            use_model = app.state.model and condition != Condition.A and (model_pilot or scenario_id is None and not pilot_limit)
+            llm_provider = None
+            llm_inference_ms = None
+            use_model = app.state.model and condition != Condition.A and mode in {"interactive", "model_pilot", "study"}
             if use_model:
-                if model_pilot:
+                if model_pilot or (study_model_required and pilot_limit):
                     if pilot_requests >= pilot_limit:
                         raise HTTPException(429, "Model pilot request limit reached.")
                     pilot_requests += 1
                 configured_model = getattr(app.state.model, "model", None)
+                llm_provider = provider_name(app.state.model)
+                inference_started = perf_counter()
                 try:
                     generated, usage = await asyncio.wait_for(
                         app.state.model.generate(payload.text, interpretation,
                                                  histories.get(payload.session_id, []), condition),
                         timeout=getattr(app.state.model, "timeout", 4),
                     )
-                    provider = provider_name(app.state.model)
+                    llm_inference_ms = (perf_counter() - inference_started) * 1000
+                    provider = llm_provider
                     echoes = repeats_user_statement(generated.reply, payload.text)
                     if condition == Condition.B:
                         if echoes:
+                            if study_model_required:
+                                raise ValueError("Neutral model echoed the input.")
                             provider += "_policy_override"
                         else:
                             reply = generated.reply
@@ -296,7 +354,7 @@ def create_app(
                     elif generated.uncertain:
                         question = "How are you feeling about what happened?"
                         interpretation = Interpretation(emotion=Emotion.NEUTRAL, uncertain=True,
-                                                        clarification=question)
+                                                        clarification=question, clarification_reason="model_uncertain")
                         reply = question
                         provider += "_policy_override"
                     elif echoes:
@@ -306,11 +364,27 @@ def create_app(
                                                         correction=generated.correction and previous is not None)
                         reply = generated.reply
                 except (ValueError, TimeoutError) as failure:
+                    llm_inference_ms = (perf_counter() - inference_started) * 1000
+                    if study_model_required:
+                        logger.error("Study inference failed for session %s (%s)", payload.session_id,
+                                     type(failure).__name__)
+                        raise HTTPException(502, "Study language model did not return a valid response.") from None
                     if isinstance(failure, ModelResponseError):
                         usage = failure.usage
                     model_failed = True
                     provider = "deterministic_fallback"
             dialogue_ms = (perf_counter() - dialogue_started) * 1000
+            clarification_reason = interpretation.clarification_reason or (
+                "neutral_condition" if condition != Condition.C else "no_ambiguity_detected"
+            )
+            logger.info("Clarification decision condition=%s clarify=%s reason=%s visual_cue=%s",
+                        condition.value, interpretation.uncertain, clarification_reason,
+                        payload.visual_cue is not None, extra={
+                            "session_id": str(payload.session_id), "research_condition": condition.value,
+                            "clarification": interpretation.uncertain, "clarification_reason": clarification_reason,
+                            "visual_cue_present": payload.visual_cue is not None,
+                            "visual_cue_threshold": VISUAL_CLARIFICATION_THRESHOLD, "visual_cue_used": signals.visual_used,
+                        })
             expression = expression_for(interpretation)
             gesture = validate_gesture(f"{expression.value.upper()}_01", "mock")
             try:
@@ -325,14 +399,20 @@ def create_app(
                 event = RobotEvent(backend=adapter_kind, gesture_id=gesture.id, status="failed")
             turn = Turn(
                 interaction_id=uuid4(), session_id=payload.session_id, created_at=datetime.now(UTC),
-                provider=provider, condition=condition, scenario_id=scenario_id, scenario_step=step,
+                turn_started_at=turn_started_at, provider=provider, condition=condition,
+                scenario_id=scenario_id, scenario_step=step, scenario_version=scenario_version(scenario_id),
+                mode=mode, participant_id=participant_id, condition_order=condition_order,
                 model_pilot=model_pilot, model=configured_model, reply=reply, interpretation=interpretation,
                 previous_emotion=previous, robot_expression=expression, gesture=gesture, robot_event=event,
                 signals=signals,
                 metrics=Metrics(response_ms=(perf_counter() - started) * 1000,
                                 dialogue_ms=dialogue_ms, clarification=interpretation.uncertain,
                                 repair=interpretation.correction, model_failed=model_failed, usage=usage,
-                                transcription_ms=payload.transcription_ms),
+                                transcription_ms=payload.transcription_ms,
+                                voice_transcribed=payload.transcription_ms is not None,
+                                llm_invoked=llm_provider is not None, llm_provider=llm_provider,
+                                llm_model=configured_model, llm_inference_ms=llm_inference_ms,
+                                clarification_reason=clarification_reason),
             )
             logged = turn.model_dump(mode="json", exclude={"reply"})
             store.append(payload.session_id, interpretation.emotion, logged)

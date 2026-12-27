@@ -101,3 +101,18 @@ def test_configured_whisper_reports_the_engine_and_falls_back(tmp_path, monkeypa
         assert response.status_code == 200
         assert response.json()["recognizer"] == ("PocketSphinx" if unavailable else "Faster-Whisper")
         assert response.json()["text"] == ("i passed my exam" if unavailable else "checked locally")
+
+
+def test_blank_transcription_logs_error_without_creating_interactions(tmp_path, caplog):
+    class BlankEngine:
+        def transcribe(self, pcm):
+            return "   "
+
+    with TestClient(create_app(tmp_path / "audio.sqlite3", transcriber=BlankEngine())) as client:
+        response = upload(client, FIXTURE.read_bytes(), "audio/webm")
+        assert response.status_code == 422 and "No speech recognized" in response.json()["detail"]
+        assert "Transcription rejected (422): No speech recognized" in caplog.text
+        turn = client.post("/api/interactions", json={"text": "Typed instead", "mode": "demo"}).json()
+        assert turn["metrics"]["voice_transcribed"] is False
+        events = client.get(f"/api/sessions/{turn['session_id']}/events").json()
+        assert len(events) == 1 and events[0]["metrics"]["voice_transcribed"] is False

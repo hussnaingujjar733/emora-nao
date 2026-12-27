@@ -36,7 +36,10 @@ export function rememberRun(history: History, scenario: string, condition: Condi
 
 type Run = {
   session_id: string;
-  summary: { turns: number; mean_response_ms: number; repairs: number; clarifications: number; playback_runs: number };
+  summary: {
+    turns: number; mean_backend_response_ms: number; mean_end_to_end_ms: number | null;
+    repairs: number; clarifications: number; playback_runs: number;
+  };
   interactions: Array<{
     interaction_id: string;
     provider: string;
@@ -132,7 +135,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
           setReference(`Condition ${condition} · Prompt ${index + 1} of ${current.turns.length}`);
           const response = await fetch('/api/interactions', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text, condition, scenario_id: current.id, session_id: sessionId }),
+            body: JSON.stringify({ text, condition, mode: 'demo', scenario_id: current.id, session_id: sessionId }),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
           });
           if (!response.ok) throw new Error('The scenario turn failed.');
@@ -167,7 +170,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
       </select>
     </div>
     <div className="reference-action">
-      <div><strong>Reference comparison</strong><p>Use the same prompts across A, B and C to measure response time, clarification and repair. Runs use text and deterministic responses.</p></div>
+      <div><strong>Reference comparison</strong><p>Use the same prompts across A, B and C to measure response time, clarification and repair. Demo runs submit text with deterministic responses. Linked playback is measured when delivered.</p></div>
       <div className="reference-buttons">
         {reference ? <button className="secondary" type="button" onClick={() => runner.current?.abort()}>Stop reference run</button>
           : <button className="send" type="button" disabled={!scenario || busy || loading} onClick={() => { if (scenario) void runReference(scenario); }}>Run all conditions</button>}
@@ -181,7 +184,7 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
       </button>)}
     </div>
     {pilot && <div className="pilot-progress">
-      <div><strong>{pilot.scenario.title} · Condition {pilot.condition}</strong>
+      <div><strong>{pilot.scenario.title} · Condition {pilot.condition} · Demo</strong>
         <p>{step >= pilot.scenario.turns.length ? 'Run complete' : 'Prompt ' + (step + 1) + ' of ' + pilot.scenario.turns.length}</p>
       </div>
       {step < pilot.scenario.turns.length && <button className="secondary" disabled={busy}
@@ -212,7 +215,10 @@ export function ResearchLab({ pilot, step, history, busy, onStart, onPrompt, onR
         const run = report.runs[condition];
         return <article className="run-card" key={condition}>
           <h3>{condition} · {names[condition]}</h3>
-          <dl><div><dt>Mean response</dt><dd>{run.summary.mean_response_ms} ms</dd></div>
+          <dl><div><dt>Mean backend response</dt><dd>{run.summary.mean_backend_response_ms} ms</dd></div>
+            <div><dt>Mean turn to first playback completion</dt><dd>{run.summary.mean_end_to_end_ms === null ? '—' :
+              run.summary.mean_end_to_end_ms + ' ms'}</dd></div>
+            <div><dt>Turns with completed playback</dt><dd>{run.summary.playback_runs}</dd></div>
             <div><dt>Clarifications</dt><dd>{run.summary.clarifications}</dd></div>
             <div><dt>Repairs</dt><dd>{run.summary.repairs}</dd></div></dl>
           <ol>{run.interactions.map(turn => <li key={turn.interaction_id}>

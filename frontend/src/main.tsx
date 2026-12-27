@@ -276,7 +276,7 @@ function Studio() {
           text: message, condition, transcription_ms: transcriptionMs,
           visual_cue: visualAffectRef.current,
           voice_energy: recordedVoiceEnergy,
-          ...(pilot ? { scenario_id: pilot.scenario.id } : {}),
+          ...(pilot ? { scenario_id: pilot.scenario.id, mode: 'demo' } : {}),
           ...(session.current ? { session_id: session.current } : {}),
         }),
         signal: AbortSignal.timeout(provider === 'local_model' ? 22000 : 12000),
@@ -478,7 +478,7 @@ function Studio() {
           <div><dt>Uncertainty</dt><dd>{latest ? latest.interpretation.uncertain ? 'Clarification requested' : 'No clarification' : '—'}</dd></div>
           <div><dt>Interaction repair</dt><dd>{latest?.metrics.repair ? latest.previous_emotion + ' → ' + latest.interpretation.emotion : latest ? 'None' : '—'}</dd></div>
           <div><dt>Mock execution</dt><dd>{latest?.robot_event.status ?? '—'}</dd></div>
-          <div><dt>Response latency</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
+          <div><dt>Backend response time</dt><dd>{metrics ? metrics.response_ms.toFixed(1) + ' ms' : '—'}</dd></div>
           <div><dt>Visual expression cue</dt><dd>{latest?.signals.visual_cue
             ? `${latest.signals.visual_cue.emotion} · score ${Math.round(latest.signals.visual_cue.score * 100)}%${latest.signals.visual_used ? ' · clarification' : ' · not used'}`
             : '—'}</dd></div>

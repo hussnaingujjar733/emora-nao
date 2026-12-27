@@ -55,7 +55,11 @@ test('runs a versioned scenario in A/B/C and restores its comparison after reloa
   expect(csv).toBeTruthy();
   const response = await page.request.get(csv!);
   expect(response.ok()).toBeTruthy();
-  expect(await response.text()).toContain('demo,exam-repair-v1,C,');
+  const rows = await response.text();
+  expect(rows).toContain('demo,exam-repair-v1,C,');
+  expect(rows).toContain('mean_backend_response_ms,mean_llm_inference_ms,mean_end_to_end_ms');
+  await expect(lab.getByText('Mean backend response', { exact: true })).toHaveCount(3);
+  await expect(lab.getByText('Mean turn to first playback completion', { exact: true })).toHaveCount(3);
 });
 
 test('runs a reference comparison without changing the open conversation', async ({ page }) => {
@@ -73,6 +77,9 @@ test('runs a reference comparison without changing the open conversation', async
   const url = await lab.getByRole('link', { name: 'Comparison JSON' }).getAttribute('href');
   const report = await (await page.request.get(url!)).json();
   expect(report.mode).toBe('demo');
+  expect(report.scenario_version).toBe('v1');
+  expect(report.runs.C.summary.playback_runs).toBe(0);
+  expect(report.runs.C.summary.mean_end_to_end_ms).toBeNull();
   expect(Object.values(report.runs).map(run => (run as { summary: { turns: number } }).summary.turns)).toEqual([3, 3, 3]);
   expect(report.runs.C.summary.repairs).toBeGreaterThan(report.runs.B.summary.repairs);
   expect(report.runs.A.session_id).not.toBe(report.runs.C.session_id);

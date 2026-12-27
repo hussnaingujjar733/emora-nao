@@ -7,13 +7,30 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .store import EventStore
+from .store import EventStore, delivered_playback
 
 
 class Condition(StrEnum):
     A = "A"
     B = "B"
     C = "C"
+
+
+SessionMode = Literal["demo", "study", "interactive", "model_pilot"]
+
+
+def session_mode(turn: dict) -> SessionMode:
+    if turn.get("mode") is not None:
+        return turn["mode"]
+    if turn.get("model_pilot"):
+        return "model_pilot"
+    if turn.get("scenario_id") is None and turn.get("provider") not in {None, "scripted", "deterministic_demo"}:
+        return "interactive"
+    return "demo"
+
+
+def scenario_version(scenario_id: str | None) -> str | None:
+    return scenario_id.rsplit("-", 1)[-1] if scenario_id is not None else None
 
 
 SCENARIOS = {
@@ -83,38 +100,79 @@ def research_router(store: EventStore) -> APIRouter:
         return [{"id": scenario_id, **scenario} for scenario_id, scenario in SCENARIOS.items()]
 
     @router.get("/api/research/comparison")
-    def comparison(a: UUID, b: UUID, c: UUID, format: Literal["json", "csv"] = "json"):
+    def comparison(b: UUID, c: UUID, a: UUID | None = None, format: Literal["json", "csv"] = "json"):
         runs = {}
-        scenario_id = None
+        comparison_metadata = None
         for condition, session_id in zip(Condition, (a, b, c), strict=True):
+            if session_id is None:
+                continue
             data = store.research(session_id)
             turns = data["interactions"]
             first = turns[0] if turns else {}
             selected = first.get("scenario_id")
-            if (selected not in SCENARIOS or first.get("condition") != condition or first.get("model_pilot", False)
-                    or scenario_id not in (None, selected)
+            mode = session_mode(first)
+            version = first.get("scenario_version") or scenario_version(selected)
+            metadata = {
+                "scenario_id": selected, "scenario_version": version, "mode": mode,
+                "participant_id": first.get("participant_id"), "condition_order": first.get("condition_order"),
+            }
+            if (selected not in SCENARIOS or first.get("condition") != condition or mode not in {"study", "demo"}
+                    or (mode == "demo" and a is None)
+                    or (comparison_metadata is not None and comparison_metadata != metadata)
                     or len(turns) != len(SCENARIOS[selected]["turns"])):
-                raise HTTPException(422, "Select a complete run of the same scenario for each condition.")
-            scenario_id = selected
+                raise HTTPException(422, "Select complete runs for the same scenario, mode, and participant metadata.")
+            if mode == "study" and condition != Condition.A and any(
+                not turn["metrics"].get("llm_invoked") or turn["metrics"].get("model_failed") for turn in turns
+            ):
+                raise HTTPException(422, "Study B and C require an inference on every accepted turn.")
+            comparison_metadata = metadata
+
+            # Count delivered turns; replays and separate browser/controller records are still exported.
+            first_completion = {}
+            delivered_turns = set()
+            for event in data["playback"]:
+                if not delivered_playback(event):
+                    continue
+                interaction_id = event["interaction_id"]
+                delivered_turns.add(interaction_id)
+                elapsed = event.get("turn_to_playback_complete_ms")
+                if elapsed is not None:
+                    first_completion[interaction_id] = min(first_completion.get(interaction_id, elapsed), elapsed)
+            timing_samples = list(first_completion.values())
             count = len(turns)
+            # Backend request handling includes inference and excludes all subsequent playback.
+            backend_ms = round(sum(turn["metrics"]["response_ms"] for turn in turns) / count, 2)
+            invoked = [turn["metrics"] for turn in turns if turn["metrics"].get("llm_invoked")]
+            model_times = [metric["llm_inference_ms"] for metric in invoked if metric.get("llm_inference_ms") is not None]
             data["summary"] = {
                 "turns": count,
-                "mean_response_ms": round(sum(turn["metrics"]["response_ms"] for turn in turns) / count, 2),
+                "mean_response_ms": backend_ms,  # Legacy alias for mean_backend_response_ms.
+                "mean_backend_response_ms": backend_ms,
+                "mean_llm_inference_ms": round(sum(model_times) / len(model_times), 2) if model_times else None,
+                # Turn arrival to first confirmed motion/audio completion received by the server.
+                "mean_end_to_end_ms": round(sum(timing_samples) / len(timing_samples), 2) if timing_samples else None,
+                "end_to_end_samples": len(timing_samples),
+                "llm_invoked": bool(invoked),
+                "llm_provider": "|".join(sorted({metric["llm_provider"] for metric in invoked if metric.get("llm_provider")})),
+                "llm_model": "|".join(sorted({metric["llm_model"] for metric in invoked if metric.get("llm_model")})),
                 "clarifications": sum(turn["metrics"]["clarification"] for turn in turns),
                 "repairs": sum(turn["metrics"]["repair"] for turn in turns),
-                "playback_runs": len(data["playback"]),
+                "playback_runs": len(delivered_turns),
             }
+            data.update(metadata)
             runs[condition] = data
         if format == "json":
-            return {"scenario_id": scenario_id, "mode": "demo", "runs": runs}
+            return {**comparison_metadata, "runs": runs}
         output = io.StringIO()
         writer = csv.DictWriter(output, fieldnames=[
             "mode", "scenario_id", "condition", "session_id", "turns", "mean_response_ms",
-            "clarifications", "repairs", "playback_runs",
+            "clarifications", "repairs", "playback_runs", "scenario_version", "participant_id", "condition_order",
+            "mean_backend_response_ms", "mean_llm_inference_ms", "mean_end_to_end_ms", "end_to_end_samples",
+            "llm_provider", "llm_model", "llm_invoked",
         ])
         writer.writeheader()
         for condition, run in runs.items():
-            writer.writerow({"mode": "demo", "scenario_id": scenario_id, "condition": condition,
+            writer.writerow({**comparison_metadata, "condition": condition,
                              "session_id": run["session_id"], **run["summary"]})
         return Response(output.getvalue(), media_type="text/csv", headers={
             "Content-Disposition": 'attachment; filename="emora-comparison.csv"',
@@ -134,6 +192,9 @@ def research_router(store: EventStore) -> APIRouter:
         if format == "json":
             return data
         columns = ["kind", "condition", "model_pilot", "interaction_id", "run_id", "provider", "model",
+                   "session_mode", "participant_id", "condition_order", "scenario_id", "scenario_version",
+                   "llm_invoked", "llm_provider", "llm_model", "llm_inference_ms", "voice_transcribed",
+                   "clarification_reason", "turn_to_playback_complete_ms",
                    "user_emotion", "previous_emotion", "robot_expression", "gesture_id", "clarification", "repair",
                    "estimated_cost_usd", "transcription_ms", "response_ms", "dialogue_ms",
                    "visual_cue", "visual_score", "visual_used", "voice_energy",
@@ -152,7 +213,10 @@ def research_router(store: EventStore) -> APIRouter:
                              "visual_score": visual.get("score"),
                              "visual_used": entry.get("signals", {}).get("visual_used"),
                              "voice_energy": entry.get("signals", {}).get("voice_energy"),
-                             "kind": "interaction",
+                             "kind": "interaction", "session_mode": session_mode(entry),
+                             "scenario_version": entry.get("scenario_version") or scenario_version(entry.get("scenario_id")),
+                             "voice_transcribed": entry["metrics"].get("voice_transcribed",
+                                                                       entry["metrics"].get("transcription_ms") is not None),
                              "user_emotion": entry["interpretation"]["emotion"], "gesture_id": entry["gesture"]["id"]})
         for entry in data["playback"]:
             turn = turns[entry["interaction_id"]]
